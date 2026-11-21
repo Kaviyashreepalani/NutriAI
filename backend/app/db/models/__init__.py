@@ -17,6 +17,8 @@ from app.db.models.progress import ConsumptionPlan, ConsumptionLog, ProgressReco
 from app.db.models.chat import ChatSession, ChatMessage
 from app.db.models.content import EducationalContent, ReferenceCatalog, Statistic, Feedback, ContactMessage
 from app.db.models.audit import AuditLog
+from app.db.models.indb import INDBRecipe, INDBRecipeIngredient, NutrientRetentionFactor, HouseholdUnitConversion
+from app.db.models.clinical import BioavailabilityStudy, FoodFortificationStandard, ValidationProtocol
 
 __all__ = [
     "UUIDMixin",
@@ -59,5 +61,12 @@ __all__ = [
     "Feedback",
     "ContactMessage",
     "AuditLog",
+    "INDBRecipe",
+    "INDBRecipeIngredient",
+    "NutrientRetentionFactor",
+    "HouseholdUnitConversion",
+    "BioavailabilityStudy",
+    "FoodFortificationStandard",
+    "ValidationProtocol",
 ]
 

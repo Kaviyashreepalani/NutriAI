@@ -9,6 +9,12 @@ class Ingredient(Base, UUIDMixin, TimestampMixin):
     __tablename__ = "ingredients"
 
     name = Column(String(255), nullable=False, index=True)
+    food_code = Column(String(32), nullable=True, index=True)  # e.g. "A009", "C023", "G509"
+    scientific_name = Column(String(255), nullable=True)  # e.g. "Eleusine coracana"
+    food_group = Column(String(128), nullable=True)  # e.g. "Cereals and Millets", "Green Leafy Vegetables"
+    source_db = Column(String(64), default="IFCT_2017", nullable=False)  # IFCT_2017, UK_FCT, US_FCT, CUSTOM
+    data_quality_status = Column(String(64), default="PENDING_EXPERT_REVIEW", nullable=False)  # VERIFIED_PRIMARY, etc.
+    retention_factor_id = Column(Integer, nullable=True)
     local_names = Column(JSONB, default=dict, nullable=False)  # {"hi": "रागी", "ta": "கேழ்வரகு", "te": "రాగి", "ml": "കൂവരക്"}
     category = Column(String(64), nullable=False, index=True)  # cereal_millet, pulse_legume, oilseed_nut, leafy_green, fruit_veggie, dairy, sweetener_spice
     diet_class = Column(String(32), default="vegan", nullable=False)  # vegan, vegetarian, eggetarian, non_vegetarian

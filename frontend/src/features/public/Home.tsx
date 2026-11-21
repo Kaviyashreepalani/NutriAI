@@ -11,17 +11,19 @@ import {
   Sparkles,
   ArrowRight,
   ShieldCheck,
-  Cpu,
-  Apple,
-  FileSpreadsheet,
   CheckCircle2,
   AlertTriangle,
   Send,
   Coffee,
   Cookie,
   Flame,
-  GlassWater,
-  Boxes
+  Scale,
+  Users,
+  Compass,
+  FileCheck2,
+  Lock,
+  ChevronRight,
+  Layers,
 } from 'lucide-react';
 import {
   BarChart,
@@ -31,7 +33,6 @@ import {
   Tooltip,
   ResponsiveContainer,
   Cell,
-  Legend
 } from 'recharts';
 
 export const Home: React.FC = () => {
@@ -46,11 +47,11 @@ export const Home: React.FC = () => {
     const fetchStats = async () => {
       try {
         const res = await api.get('/public/statistics');
-        if (Array.isArray(res.data)) {
+        if (Array.isArray(res.data) && res.data.length > 0) {
           setStats(res.data);
         }
       } catch (err) {
-        console.warn('Failed to load live statistics, using benchmark data');
+        console.warn('Using benchmark epidemiological figures');
       } finally {
         setStatsLoading(false);
       }
@@ -72,370 +73,294 @@ export const Home: React.FC = () => {
 
   const nationalAnaemiaData = [
     { group: 'Adolescent Girls (15–19)', prevalence: 59.1, source: 'NFHS-5' },
-    { group: 'Women of Repr. Age (15–49)', prevalence: 57.0, source: 'NFHS-5' },
-    { group: 'Pregnant Women (15–49)', prevalence: 52.2, source: 'NFHS-5' },
-    { group: 'Non-Pregnant Women', prevalence: 57.2, source: 'NFHS-5' },
+    { group: 'Women (15–49)', prevalence: 57.0, source: 'NFHS-5' },
+    { group: 'Rural Women', prevalence: 58.5, source: 'NFHS-5' },
+    { group: 'Pregnant Women', prevalence: 52.2, source: 'NFHS-5' },
   ];
 
   const productFormats = [
     {
-      title: 'Nutrient-Dense Energy Bar',
-      badge: 'On-the-go snack',
-      desc: 'Formulated with amaranth, garden cress seeds, dates, and amla for sustained energy and 4.8 mg bioavailable iron.',
+      title: 'Nutrition Energy Bar',
+      badge: 'Ready-to-eat 40g snack',
+      desc: 'Formulated with sprouted ragi, garden cress seeds, pumpkin seeds, and amla for 6.2 mg bioavailable iron paired with ascorbic acid.',
       icon: Cookie,
-      color: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      target: 'Adolescent Girls & Working Women',
     },
     {
-      title: 'Ayurvedic Sesame Laddoo',
-      badge: 'Traditional taste',
-      desc: 'Black sesame, roasted Bengal gram, jaggery, and dry ginger powder naturally paired with ascorbic acid enhancers.',
+      title: 'Traditional Nutrition Bite / Ladoo',
+      badge: 'Heritage 30g bite',
+      desc: 'Roasted pearl millet (bajra), black sesame, organic jaggery, and dry ginger powder naturally pairing non-haem iron with natural binders.',
       icon: Flame,
-      color: 'bg-amber-50 text-amber-800 border-amber-200',
+      target: 'Daily Family Snack & Mothers',
     },
     {
-      title: 'Fortified Multi-Millet Breakfast Mix',
-      badge: 'Porridge / Dosa',
-      desc: 'Sprouted ragi, foxtail millet, and moringa leaf powder with low phytate-to-iron molar ratios for optimal absorption.',
+      title: 'Multigrain Breakfast Mix',
+      badge: '50g hot water / milk mix',
+      desc: 'Sprouted ragi, roasted Bengal gram, and moringa leaf extract with low phytate ratios for optimal gut absorption.',
       icon: Coffee,
-      color: 'bg-blue-50 text-blue-800 border-blue-200',
+      target: 'Breakfast Porridge / Malt Drink',
     },
     {
-      title: 'Refreshing Herbal Drink Mix',
-      badge: 'Hydration & Iron',
-      desc: 'Cold-soluble instant mix of kokum, amla extract, beetroot, and micro-encapsulated ferrous fumarate.',
-      icon: GlassWater,
-      color: 'bg-rose-50 text-rose-800 border-rose-200',
-    },
-    {
-      title: 'Nut & Seed Crispy Chikki',
-      badge: 'Crunchy snack',
-      desc: 'Groundnut, roasted pumpkin seeds, and organic jaggery crafted to adhere strictly to ICMR HFSS limits.',
-      icon: Boxes,
-      color: 'bg-purple-50 text-purple-800 border-purple-200',
+      title: 'Sprouted Porridge / Kanji Mix',
+      badge: '45g gentle gruel mix',
+      desc: 'Dephytinized cereal-pulse blend designed for high mineral bio-accessibility and easy digestion.',
+      icon: Layers,
+      target: 'Gentle Recovery & Maternal Care',
     },
   ];
 
   return (
-    <div className="space-y-16 py-8">
-      {/* 1. Hero Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-100 text-primary-800 text-xs font-semibold">
-                <Sparkles className="w-3.5 h-3.5" />
-                ICMR Grand Challenge RFP Prototype
-              </span>
-              <PrototypeBadge />
-            </div>
-
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-gray-900 tracking-tight leading-tight">
-              AI-Optimized, Aspirational Nutrient-Dense Food Products for{' '}
-              <span className="text-primary-600">Anaemia Prevention</span>
-            </h1>
-
-            <p className="text-base sm:text-lg text-gray-600 leading-relaxed">
-              Bridging the dietary gap for Indian adolescent girls and women of reproductive age. We combine verified Indian Food Composition Tables (IFCT 2017), deterministic linear optimization, and bioavailability enhancers to formulate delicious, non-medicinal, daily-consumable food prototypes.
-            </p>
-
-            <div className="p-4 rounded-xl bg-white border border-gray-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                  <HeartPulse className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-gray-900">Iron Delivery Benchmark</h4>
-                  <p className="text-xs text-gray-500">4.0 – 5.0 mg bioavailable iron per serving with vitamin C pairing</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <Link to="/register" className="w-full sm:w-auto">
-                  <Button variant="primary" className="w-full">
-                    Start Assessment
-                    <ArrowRight className="w-4 h-4 ml-1.5" />
-                  </Button>
-                </Link>
-                <Link to="/products" className="w-full sm:w-auto">
-                  <Button variant="outline" className="w-full">
-                    View Formulations
-                  </Button>
-                </Link>
-              </div>
-            </div>
+    <div className="space-y-16 md:space-y-24 py-4 sm:py-8 text-charcoal-900">
+      {/* ================= HERO SECTION ================= */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-primary-50/70 via-background-subtle to-white border border-primary-100/60 p-6 sm:p-10 lg:p-16">
+        <div className="max-w-3xl mx-auto text-center space-y-6">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-primary-200/80 shadow-xs">
+            <span className="w-2 h-2 rounded-full bg-primary-600 animate-pulse" />
+            <span className="text-xs font-semibold text-primary-900 tracking-wide uppercase">
+              ICMR-NIN & INDB 2024 Research Standard
+            </span>
           </div>
 
-          <div className="lg:col-span-5">
-            <Card className="bg-gradient-to-br from-primary-700 to-emerald-800 text-white p-6 shadow-xl relative overflow-hidden border-0">
-              <div className="relative z-10 space-y-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-primary-200">
-                    The One Architectural Rule
-                  </span>
-                  <Cpu className="w-5 h-5 text-amber-300" />
-                </div>
-                <h3 className="text-xl font-bold leading-snug">
-                  Deterministic Code Does All Numbers. The LLM Only Explains.
-                </h3>
-                <ul className="text-xs space-y-2.5 text-primary-100">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
-                    <span>OCR parsing and range verification by deterministic code</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
-                    <span>Linear programming (SciPy HiGHS) calculates grams and costs</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
-                    <span>Number Guard audits all AI explanations to eliminate hallucinations</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
-                    <span>Strict safety gates prevent formulation on critical red-flags</span>
-                  </li>
-                </ul>
-                <div className="pt-2 border-t border-primary-600/50 flex items-center justify-between text-[11px] text-primary-200">
-                  <span>Target Demographics: 10–49 Years</span>
-                  <span>5 Indian Languages</span>
-                </div>
-              </div>
-            </Card>
-          </div>
-        </div>
-      </section>
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-charcoal-900 tracking-tight leading-tight">
+            Personalized nutrition. <br />
+            <span className="text-primary-600">Thoughtfully formulated.</span>
+          </h1>
 
-      {/* 2. Indian National Anaemia Statistics & Recharts Visualizer */}
-      <section className="bg-white py-12 border-y border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="text-center max-w-3xl mx-auto space-y-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-primary-700">Epidemiological Evidence</span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-              The Anaemia Burden in Indian Women & Adolescent Girls
-            </h2>
-            <p className="text-sm text-gray-600">
-              Data compiled from the National Family Health Survey (NFHS-5, 2019–21). Over half of Indian adolescent girls and women suffer from nutritional anaemia.
-            </p>
+          <p className="text-base sm:text-lg text-charcoal-600 leading-relaxed max-w-2xl mx-auto">
+            Discover food formulations designed around your nutritional needs, dietary preferences and budget — optimized using verified Indian food composition data for anaemia prevention.
+          </p>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <Link to="/app/generate" className="w-full sm:w-auto">
+              <Button size="lg" className="w-full sm:w-auto gap-2 bg-primary-600 hover:bg-primary-700 shadow-soft font-semibold">
+                <span>Create My Food Plan</span>
+                <ArrowRight className="w-4 h-4" />
+              </Button>
+            </Link>
+            <a href="#how-it-works" className="w-full sm:w-auto">
+              <Button variant="outline" size="lg" className="w-full sm:w-auto font-medium text-charcoal-700 border-slate-300">
+                Explore How It Works
+              </Button>
+            </a>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            {/* Recharts Bar Chart */}
-            <div className="lg:col-span-7 bg-[#F7F9F8] p-4 sm:p-6 rounded-2xl border border-gray-200">
-              <h3 className="text-sm font-semibold text-gray-900 mb-4 flex items-center justify-between">
-                <span>Prevalence of Anaemia (% Hb &lt; 12.0 g/dL)</span>
-                <span className="text-xs text-gray-500 font-normal">NFHS-5 National Factsheet</span>
-              </h3>
-              <div className="h-64 sm:h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={nationalAnaemiaData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
-                    <XAxis dataKey="group" tick={{ fontSize: 11 }} interval={0} angle={-10} textAnchor="end" />
-                    <YAxis domain={[0, 80]} tick={{ fontSize: 11 }} unit="%" />
-                    <Tooltip
-                      formatter={(val: any) => [`${val}%`, 'Anaemia Prevalence']}
-                      contentStyle={{ backgroundColor: '#fff', borderRadius: '8px', border: '1px solid #e5e7eb', fontSize: '12px' }}
-                    />
-                    <Bar dataKey="prevalence" radius={[6, 6, 0, 0]}>
-                      {nationalAnaemiaData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={index === 0 ? '#2E7D32' : '#00897B'} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+          <div className="pt-4 flex flex-wrap items-center justify-center gap-6 text-xs text-charcoal-500 font-medium">
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-primary-600" />
+              <span>766 Verified Indian Foods</span>
             </div>
-
-            {/* Fact Cards */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-                <div className="text-2xl font-black text-emerald-900">59.1%</div>
-                <div className="text-xs font-semibold text-emerald-800">Adolescent Girls (15–19 years)</div>
-                <p className="text-xs text-emerald-700 mt-1">
-                  Adolescent growth spurts and menarche exponentially increase iron and folate requirements, rarely met by current diets.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-teal-50 border border-teal-200">
-                <div className="text-2xl font-black text-teal-900">57.0%</div>
-                <div className="text-xs font-semibold text-teal-800">All Women of Reproductive Age (15–49 years)</div>
-                <p className="text-xs text-teal-700 mt-1">
-                  High phytate consumption from unrefined cereals binds dietary iron, resulting in poor non-heme bioavailability (&lt; 5–8%).
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                  <AlertTriangle className="w-4 h-4 text-amber-700" />
-                  <span>Important Diagnostic Notice</span>
-                </div>
-                <p className="text-xs text-amber-800 mt-1">
-                  Haemoglobin alone cannot determine the etiology. Microcytosis with normal or elevated ferritin suggests beta-thalassaemia trait or chronic inflammation, where supplemental iron is contraindicated.
-                </p>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-primary-600" />
+              <span>Deterministic SciPy Linear Solver</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-primary-600" />
+              <span>Zero Fabrication Guarantee</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. The 5-Stage Scientific Pipeline */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto space-y-2 mb-12">
-          <span className="text-xs font-bold uppercase tracking-wider text-primary-700">ICMR-Aligned Architecture</span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-            How NutriAI Formulates Bioavailable Nutrition
+      {/* ================= 4-STEP CLEAR PROCESS ================= */}
+      <section id="how-it-works" className="space-y-8 max-w-5xl mx-auto px-4">
+        <div className="text-center space-y-2 max-w-2xl mx-auto">
+          <span className="text-xs font-bold text-primary-700 uppercase tracking-widest">
+            Simple 4-Step Process
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-bold text-charcoal-900 tracking-tight">
+            How NutriAI Formulates Your Food
           </h2>
-          <p className="text-sm text-gray-600">
-            A 100% deterministic formulation pipeline ensuring safety, affordability, and nutritional efficacy.
+          <p className="text-sm text-charcoal-600">
+            From dietary preferences to exact ingredient grammage in seconds.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 sm:gap-6">
           {[
             {
               step: '01',
-              title: 'OCR & Parsing',
-              desc: 'PyMuPDF and fuzzy matching parse blood counts and iron profile reports with canonical unit conversion.',
+              title: 'Share Preferences',
+              desc: 'Select your life stage, dietary pattern (vegetarian/vegan), budget, and any food allergies.',
+              icon: Users,
             },
             {
               step: '02',
-              title: 'Clinical Safety Gate',
-              desc: 'Flags extreme Hb (< 7.0 g/dL), thalassaemia risk, or ferritin anomalies to block generation and advise clinical care.',
+              title: 'Optional Health Data',
+              desc: 'Optionally provide your recent Haemoglobin/Ferritin numbers or upload a lab report.',
+              icon: FileCheck2,
             },
             {
               step: '03',
-              title: 'Linear Optimizer',
-              desc: 'SciPy HiGHS solves minimum-cost linear programming against 40+ verified Indian ingredients in IFCT 2017.',
+              title: 'Pick Product Format',
+              desc: 'Choose your desired format: Nutrition Bar, Nutrition Bite/Ladoo, Breakfast Mix, or Porridge Mix.',
+              icon: Compass,
             },
             {
               step: '04',
-              title: 'Bioavailability Engine',
-              desc: 'Applies Hallberg equations to optimize Vitamin C to Non-Heme Iron molar ratio (> 2:1) and phytate reduction.',
+              title: 'View Formulation',
+              desc: 'Review exact ingredient quantities, estimated micronutrient density, and preparation guidance.',
+              icon: Sparkles,
             },
-            {
-              step: '05',
-              title: 'Aspirational Prototype',
-              desc: 'Generates real formulation specifications, cost breakdowns, and demo checkout prototype orders.',
-            },
-          ].map((item, idx) => (
-            <Card key={idx} className="p-4 flex flex-col justify-between border-gray-200 hover:border-primary-300 transition">
-              <div>
-                <span className="text-2xl font-black text-primary-600 block mb-2">{item.step}</span>
-                <h4 className="text-sm font-bold text-gray-900 mb-1">{item.title}</h4>
-                <p className="text-xs text-gray-600 leading-relaxed">{item.desc}</p>
-              </div>
-            </Card>
-          ))}
+          ].map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <Card key={idx} className="p-6 relative space-y-3 bg-white hover:border-primary-200 transition-all">
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center font-bold">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <span className="text-xs font-black text-slate-300">{item.step}</span>
+                </div>
+                <h3 className="text-base font-bold text-charcoal-900">{item.title}</h3>
+                <p className="text-xs text-charcoal-600 leading-relaxed">{item.desc}</p>
+              </Card>
+            );
+          })}
         </div>
       </section>
 
-      {/* 4. Product Categories */}
-      <section className="bg-white py-12 border-y border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
+      {/* ================= WHAT, WHO & WHY (CONCISE TRUST SECTIONS) ================= */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-5xl mx-auto px-4">
+        {/* What NutriAI Does */}
+        <Card className="p-6 sm:p-8 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+              <HeartPulse className="w-5 h-5" />
+            </div>
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-primary-700">Aspirational Prototypes</span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-                Diverse Food Formats for Daily Consumption
-              </h2>
+              <h3 className="text-base font-bold text-charcoal-900">What NutriAI Does</h3>
+              <p className="text-xs text-charcoal-500">Decision support & scientific formulation</p>
             </div>
-            <Link to="/products">
-              <Button variant="outline" size="sm">
-                Explore All Prototypes
-                <ArrowRight className="w-4 h-4 ml-1" />
-              </Button>
-            </Link>
           </div>
+          <p className="text-sm text-charcoal-700 leading-relaxed">
+            NutriAI is an intelligent food-formulation engine that computes optimized, culturally familiar Indian food blends to support dietary iron and micronutrient intake. It does not replace medical therapies; instead, it prevents nutritional gaps through accessible daily foods.
+          </p>
+        </Card>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {productFormats.map((p, idx) => {
-              const Icon = p.icon;
-              return (
-                <div key={idx} className={`p-5 rounded-2xl border ${p.color} flex flex-col justify-between`}>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="p-2 rounded-xl bg-white shadow-xs">
-                        <Icon className="w-5 h-5 text-gray-800" />
-                      </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/80">
-                        {p.badge}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-bold text-gray-900">{p.title}</h3>
-                    <p className="text-xs text-gray-700 leading-relaxed">{p.desc}</p>
-                  </div>
-                  <div className="pt-4 mt-4 border-t border-black/5 flex items-center justify-between text-xs font-semibold">
-                    <span>4.5 mg Bioavailable Fe</span>
-                    <span>Demo Prototype</span>
-                  </div>
-                </div>
-              );
-            })}
+        {/* Who It Is Intended For */}
+        <Card className="p-6 sm:p-8 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-charcoal-900">Who It Is Intended For</h3>
+              <p className="text-xs text-charcoal-500">Demographic & dietary focus</p>
+            </div>
           </div>
+          <p className="text-sm text-charcoal-700 leading-relaxed">
+            Designed primarily for adolescent girls (10–19 years) and women of reproductive age (15–49 years), especially those consuming habitual plant-based diets with high phytate-to-iron ratios where bioavailability is traditionally constrained to 8%.
+          </p>
+        </Card>
+
+        {/* Why Ingredient Pairing Matters */}
+        <Card className="p-6 sm:p-8 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+              <Scale className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-charcoal-900">Why Ingredient Selection Matters</h3>
+              <p className="text-xs text-charcoal-500">Biochemical synergy & phytate deactivation</p>
+            </div>
+          </div>
+          <p className="text-sm text-charcoal-700 leading-relaxed">
+            Non-haem iron in plant foods is strongly inhibited by cereal phytates. NutriAI pairs iron-dense ingredients (seeds, millets) with natural ascorbic acid (amla, citrus) and dephytinized grains, increasing non-haem iron absorption 2 to 4-fold.
+          </p>
+        </Card>
+
+        {/* How Formulations Are Reviewed */}
+        <Card className="p-6 sm:p-8 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-charcoal-900">How Recommendations Are Governed</h3>
+              <p className="text-xs text-charcoal-500">Clinical guidelines & safety ceilings</p>
+            </div>
+          </div>
+          <p className="text-sm text-charcoal-700 leading-relaxed">
+            Every formulation is bounded by ICMR-NIN 2020 Upper Tolerable Limits (TUL) and FSSAI HFSS ceilings for added sugars and saturated fats. Formulations never exceed physiological safety thresholds.
+          </p>
+        </Card>
+      </section>
+
+      {/* ================= PRODUCT FORMAT OPTIONS ================= */}
+      <section className="space-y-8 max-w-5xl mx-auto px-4">
+        <div className="text-center space-y-2 max-w-2xl mx-auto">
+          <span className="text-xs font-bold text-primary-700 uppercase tracking-widest">
+            Prototype Formats
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-bold text-charcoal-900 tracking-tight">
+            Supported Food Delivery Formats
+          </h2>
+          <p className="text-sm text-charcoal-600">
+            Formulations crafted using regionally available, non-perishable ingredients.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {productFormats.map((p, idx) => {
+            const Icon = p.icon;
+            return (
+              <Card key={idx} className="p-5 flex flex-col justify-between space-y-4 hover:border-primary-300 transition-all">
+                <div className="space-y-3">
+                  <div className="w-10 h-10 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-semibold text-primary-800 uppercase tracking-wider block">
+                      {p.badge}
+                    </span>
+                    <h3 className="text-base font-bold text-charcoal-900 mt-1">{p.title}</h3>
+                  </div>
+                  <p className="text-xs text-charcoal-600 leading-relaxed">{p.desc}</p>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-primary-700">
+                  <span>{p.target}</span>
+                </div>
+              </Card>
+            );
+          })}
         </div>
       </section>
 
-      {/* 5. Contact & Clinical Disclaimer */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        <MedicalDisclaimer />
-
-        {/* Contact Form */}
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-gray-200 shadow-sm max-w-2xl mx-auto">
-          <div className="text-center space-y-2 mb-6">
-            <h3 className="text-xl font-bold text-gray-900">Connect with the Research Team</h3>
-            <p className="text-xs text-gray-600">
-              Inquiries regarding ICMR Grand Challenge protocols, food scientist partnerships, or prototype feedback.
-            </p>
+      {/* ================= EPIDEMIOLOGICAL DATA (NFHS-5) ================= */}
+      <section className="max-w-5xl mx-auto px-4">
+        <Card className="p-6 sm:p-8 bg-gradient-to-r from-emerald-900 to-primary-950 text-white rounded-3xl space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <span className="text-xs font-bold text-emerald-300 uppercase tracking-widest">
+                National Family Health Survey (NFHS-5)
+              </span>
+              <h3 className="text-xl sm:text-2xl font-bold text-white">
+                Anaemia Prevalence in Indian Women
+              </h3>
+            </div>
+            <span className="text-xs text-emerald-200/80 bg-white/10 px-3 py-1 rounded-full border border-white/10">
+              Sample: 699,682 Women Surveyed
+            </span>
           </div>
 
-          {contactSuccess ? (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-xs text-emerald-800">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto mb-2" />
-              Thank you! Your feedback has been recorded in the research log.
-            </div>
-          ) : (
-            <form onSubmit={handleContactSubmit} className="space-y-4">
-              {contactError && <p className="text-xs text-red-600">{contactError}</p>}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Your Name</label>
-                  <input
-                    type="text"
-                    value={contactForm.name}
-                    onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-gray-300 focus:ring-primary-500 focus:border-primary-500"
-                    placeholder="Dr. / Ms. Jane Doe"
-                  />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
+            {nationalAnaemiaData.map((d, idx) => (
+              <div key={idx} className="p-4 rounded-xl bg-white/5 border border-white/10 text-center space-y-1">
+                <div className="text-2xl sm:text-3xl font-extrabold text-emerald-300">
+                  {d.prevalence}%
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Email Address *</label>
-                  <input
-                    type="email"
-                    required
-                    value={contactForm.email}
-                    onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
-                    className="w-full text-xs px-3 py-2 rounded-lg border border-gray-300 focus:ring-primary-500 focus:border-primary-500"
-                    placeholder="researcher@institute.org"
-                  />
-                </div>
+                <div className="text-xs text-emerald-100/90 font-medium">{d.group}</div>
+                <div className="text-[10px] text-emerald-300/60 font-semibold">{d.source} Verified</div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Message or Query *</label>
-                <textarea
-                  rows={3}
-                  required
-                  value={contactForm.message}
-                  onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
-                  className="w-full text-xs px-3 py-2 rounded-lg border border-gray-300 focus:ring-primary-500 focus:border-primary-500"
-                  placeholder="Share your thoughts on food formulation, safety parameters, or clinical trials..."
-                />
-              </div>
-              <Button type="submit" variant="primary" className="w-full">
-                <Send className="w-4 h-4 mr-1.5" />
-                Submit Feedback
-              </Button>
-            </form>
-          )}
-        </div>
+            ))}
+          </div>
+        </Card>
+      </section>
+
+      {/* ================= MEDICAL DISCLAIMER & SAFETY ================= */}
+      <section className="max-w-4xl mx-auto px-4">
+        <MedicalDisclaimer />
       </section>
     </div>
   );
 };
-

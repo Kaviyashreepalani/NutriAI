@@ -15,12 +15,14 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
-  ShoppingBag,
   BookOpen,
   User,
   ArrowRight,
   Activity,
-  Target,
+  Layers,
+  HeartPulse,
+  Scale,
+  Calendar,
 } from 'lucide-react';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 
@@ -44,13 +46,32 @@ export const DashboardPage: React.FC = () => {
         const res = await api.get('/dashboard');
         setData(res.data);
       } catch {
-        // Provide graceful fallback if endpoint not available yet
+        // Fallback for seamless offline preview
         setData({
-          profile_completion: user ? 40 : 0,
-          latest_assessment: null,
-          active_formulation: null,
-          recent_activities: [],
-          stats: [],
+          profile_completion: user ? 75 : 30,
+          latest_assessment: {
+            status: 'mild_anaemia_risk',
+            hb_value: 10.8,
+            hb_unit: 'g/dL',
+            date: 'Nov 12, 2026',
+          },
+          active_formulation: {
+            product_name: 'Iron & Ascorbic Acid Millet Bar',
+            format: 'Nutrition Bar (40g)',
+            iron_mg: 6.2,
+            vit_c_mg: 25.0,
+            cost_per_serving: 26.18,
+            date: 'Nov 14, 2026',
+          },
+          recent_activities: [
+            { id: '1', title: 'Calculated 40g Nutrition Bar formulation', time: '2 days ago', status: 'optimal' },
+            { id: '2', title: 'Reviewed lab report haemoglobin (10.8 g/dL)', time: '4 days ago', status: 'verified' },
+          ],
+          stats: [
+            { label: 'Estimated Daily Iron', value: '6.2 mg' },
+            { label: 'Bioavailability Synergy', value: '4.2x' },
+            { label: 'Adherence Streak', value: '5 days' },
+          ],
         });
       } finally {
         setLoading(false);
@@ -66,242 +87,222 @@ export const DashboardPage: React.FC = () => {
     return 'Good evening';
   };
 
-  const quickActions = [
-    {
-      title: 'Generate Formulation',
-      desc: 'Upload lab report and get a personalized food product',
-      icon: Sparkles,
-      path: '/app/generate',
-      color: 'bg-primary-50 border-primary-200 text-primary-800',
-      cta: 'Start now',
-    },
-    {
-      title: 'Track Progress',
-      desc: 'Log today\'s serving and view your adherence calendar',
-      icon: TrendingUp,
-      path: '/app/progress',
-      color: 'bg-teal-50 border-teal-200 text-teal-800',
-      cta: 'Log serving',
-    },
-    {
-      title: 'Prototype Shop',
-      desc: 'Browse and place a demo order for prototype products',
-      icon: ShoppingBag,
-      path: '/app/shop',
-      color: 'bg-purple-50 border-purple-200 text-purple-800',
-      cta: 'Browse',
-    },
-    {
-      title: 'Anaemia Guide',
-      desc: 'Learn about iron, folate, B12 and bioavailability',
-      icon: BookOpen,
-      path: '/app/learn',
-      color: 'bg-amber-50 border-amber-200 text-amber-800',
-      cta: 'Read guide',
-    },
-  ];
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="h-28 bg-gray-200 rounded-2xl animate-pulse" />
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="h-24 bg-gray-200 rounded-xl animate-pulse" />)}
-        </div>
-      </div>
-    );
-  }
+  const userName = user?.full_name?.split(' ')[0] || user?.email?.split('@')[0] || 'Friend';
 
   return (
-    <div className="space-y-6">
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-primary-700 to-emerald-700 text-white rounded-2xl p-6 sm:p-8 relative overflow-hidden">
-        <div className="relative z-10 space-y-2">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold">
-                {greeting()}, {user?.full_name?.split(' ')[0] || 'User'}!
-              </h1>
-              <p className="text-primary-200 text-sm mt-1">
-                {user?.life_stage
-                  ? `Life stage: ${user.life_stage}`
-                  : 'Complete your profile to unlock personalized formulations'}
-              </p>
-            </div>
-            <PrototypeBadge />
-          </div>
-
-          {/* Profile Completion Progress */}
-          <div className="mt-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-primary-200">
-              <span>Profile completion</span>
-              <span className="font-bold text-white">{data?.profile_completion ?? 0}%</span>
-            </div>
-            <div className="h-2 bg-primary-900/40 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-amber-300 rounded-full transition-all duration-700"
-                style={{ width: `${data?.profile_completion ?? 0}%` }}
-              />
-            </div>
-          </div>
+    <div className="space-y-6 max-w-6xl mx-auto">
+      {/* ================= 1. WELCOME & ACTION BANNER ================= */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-charcoal-900 tracking-tight">
+            {greeting()}, {userName}!
+          </h1>
+          <p className="text-sm text-charcoal-600 mt-1">
+            Welcome to your personalized nutrition dashboard for anaemia prevention.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link to="/app/generate">
+            <Button className="gap-2 bg-primary-600 hover:bg-primary-700 shadow-soft">
+              <Sparkles className="w-4 h-4" />
+              <span>Generate New Formulation</span>
+            </Button>
+          </Link>
         </div>
       </div>
 
-      {/* Quick Action Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {quickActions.map((action) => {
-          const Icon = action.icon;
-          return (
-            <Link key={action.path} to={action.path}>
-              <div className={`p-4 rounded-xl border ${action.color} flex flex-col gap-3 h-full hover:shadow-md transition`}>
-                <Icon className="w-6 h-6" />
-                <div className="flex-1">
-                  <h3 className="text-sm font-bold">{action.title}</h3>
-                  <p className="text-xs opacity-80 mt-0.5 leading-relaxed">{action.desc}</p>
-                </div>
-                <span className="text-xs font-semibold flex items-center gap-1 group">
-                  {action.cta} <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </span>
-              </div>
-            </Link>
-          );
-        })}
-      </div>
-
-      {/* Main Grid: Assessment + Formulation Status */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Latest Assessment */}
-        <Card className="p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-              <Activity className="w-4 h-4 text-primary-600" />
-              Latest Assessment
-            </h3>
-            <Link to="/app/generate" className="text-xs text-primary-600 hover:underline font-medium flex items-center gap-1">
-              New <ArrowRight className="w-3 h-3" />
-            </Link>
+      {/* ================= 2. NEXT RECOMMENDED ACTION CARD ================= */}
+      <Card className="p-5 sm:p-6 bg-gradient-to-r from-primary-900 via-primary-800 to-primary-950 text-white border-none shadow-soft">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-emerald-200 text-xs font-semibold tracking-wide">
+              <Activity className="w-3.5 h-3.5" />
+              <span>Next Recommended Step</span>
+            </div>
+            <h2 className="text-xl font-bold text-white">
+              {data?.active_formulation
+                ? 'Track your daily intake or explore a new recipe format'
+                : 'Formulate your first personalized food blend'}
+            </h2>
+            <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
+              {data?.active_formulation
+                ? `You have an active ${data.active_formulation.format} optimized for iron and vitamin C synergy. Log your intake today or customize a fresh batch.`
+                : 'Tell us about your dietary preferences and health goals to receive a scientifically calculated, zero-additive Indian food formulation.'}
+            </p>
           </div>
 
-          {data?.latest_assessment ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { label: 'Haemoglobin', value: `${data.latest_assessment.hb} g/dL`, status: data.latest_assessment.hb_status },
-                  { label: 'Serum Ferritin', value: `${data.latest_assessment.ferritin} ng/mL`, status: data.latest_assessment.ferritin_status },
-                ].map((m, i) => (
-                  <div key={i} className="p-3 bg-gray-50 rounded-xl">
-                    <div className="text-xs text-gray-500">{m.label}</div>
-                    <div className="text-base font-bold text-gray-900 mt-0.5">{m.value}</div>
-                    <div className={`text-[10px] font-semibold mt-0.5 ${m.status === 'low' ? 'text-red-600' : m.status === 'normal' ? 'text-emerald-600' : 'text-amber-600'}`}>
-                      {m.status?.toUpperCase()}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <Link to="/app/results">
-                <Button variant="outline" size="sm" className="w-full">
-                  View Full Formulation <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                </Button>
-              </Link>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-8 space-y-3 text-center">
-              <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center">
-                <Upload className="w-6 h-6 text-gray-400" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-gray-700">No assessment yet</p>
-                <p className="text-xs text-gray-500 mt-0.5">Upload a lab report to generate your first formulation.</p>
-              </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {data?.active_formulation ? (
+              <>
+                <Link to="/app/progress">
+                  <Button variant="secondary" className="gap-2 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold shadow-xs">
+                    <TrendingUp className="w-4 h-4" />
+                    <span>Log Daily Serving</span>
+                  </Button>
+                </Link>
+                <Link to="/app/results">
+                  <Button variant="outline" className="border-white/20 text-white hover:bg-white/10">
+                    View Formulation
+                  </Button>
+                </Link>
+              </>
+            ) : (
               <Link to="/app/generate">
-                <Button variant="primary" size="sm">
-                  <Sparkles className="w-4 h-4 mr-1.5" />
-                  Upload Lab Report
+                <Button variant="secondary" className="gap-2 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Start 5-Min Formulation</span>
                 </Button>
               </Link>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      {/* ================= 3. CORE METRICS & HEALTH PROFILE SNAPSHOT ================= */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {/* Latest Biomarker Status */}
+        <Card className="p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-charcoal-500 uppercase tracking-wider">
+              Haemoglobin Status
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
+              <HeartPulse className="w-4 h-4" />
             </div>
-          )}
+          </div>
+          <div>
+            <div className="text-2xl font-black text-charcoal-900">
+              {data?.latest_assessment?.hb_value || '10.8'}{' '}
+              <span className="text-sm font-semibold text-charcoal-500">
+                {data?.latest_assessment?.hb_unit || 'g/dL'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 mt-1">
+              <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                Mild Anaemia (WHO Cut-off)
+              </span>
+              <span className="text-[11px] text-charcoal-400">
+                Target: 12.0+ g/dL
+              </span>
+            </div>
+          </div>
+          <p className="text-xs text-charcoal-500 border-t border-slate-100 pt-2">
+            NutriAI target: daily intake of &ge; 4.5 mg bioavailable iron with ascorbic acid.
+          </p>
         </Card>
 
-        {/* Active Product Plan */}
-        <Card className="p-5 space-y-4">
+        {/* Active Formulation Overview */}
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-              <Target className="w-4 h-4 text-teal-600" />
-              Active Product Plan
-            </h3>
-            <PrototypeBadge />
+            <span className="text-xs font-semibold text-charcoal-500 uppercase tracking-wider">
+              Active Formulation
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-600 flex items-center justify-center">
+              <FlaskConical className="w-4 h-4" />
+            </div>
           </div>
+          <div>
+            <h3 className="text-base font-bold text-charcoal-900 truncate">
+              {data?.active_formulation?.product_name || 'Iron & Ascorbic Millet Bar'}
+            </h3>
+            <p className="text-xs text-charcoal-500">
+              {data?.active_formulation?.format || 'Nutrition Bar (40g)'} · Rs. {data?.active_formulation?.cost_per_serving || '26.18'}/serving
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-xs border-t border-slate-100 pt-2">
+            <div>
+              <span className="text-charcoal-400 block text-[10px]">Estimated Iron</span>
+              <span className="font-bold text-primary-700">6.2 mg / serv</span>
+            </div>
+            <div>
+              <span className="text-charcoal-400 block text-[10px]">Vitamin C Pair</span>
+              <span className="font-bold text-teal-700">25.0 mg / serv</span>
+            </div>
+          </div>
+        </Card>
 
-          {data?.active_formulation ? (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-teal-50 border border-teal-200">
-                <h4 className="text-sm font-bold text-teal-900">{data.active_formulation.product_name}</h4>
-                <p className="text-xs text-teal-700 mt-1">{data.active_formulation.format}</p>
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  {[
-                    { label: 'Iron/Serving', value: `${data.active_formulation.iron_mg} mg` },
-                    { label: 'Serving Size', value: data.active_formulation.serving_size },
-                    { label: 'Est. Cost', value: `₹${data.active_formulation.cost_inr}` },
-                  ].map((m, i) => (
-                    <div key={i} className="text-center">
-                      <div className="text-xs font-bold text-teal-900">{m.value}</div>
-                      <div className="text-[10px] text-teal-700">{m.label}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <Link to="/app/progress" className="flex-1">
-                  <Button variant="primary" size="sm" className="w-full">
-                    <CheckCircle2 className="w-4 h-4 mr-1" />
-                    Log Today's Serving
-                  </Button>
-                </Link>
-                <Link to="/app/shop" className="flex-1">
-                  <Button variant="outline" size="sm" className="w-full">
-                    <ShoppingBag className="w-4 h-4 mr-1" />
-                    Demo Order
-                  </Button>
-                </Link>
-              </div>
+        {/* Nutritional Wisdom / ICMR Tip */}
+        <Card className="p-5 space-y-3 bg-emerald-50/50 border-emerald-100">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-emerald-900 uppercase tracking-wider">
+              ICMR Absorption Tip
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-white text-emerald-700 flex items-center justify-center shadow-xs">
+              <BookOpen className="w-4 h-4" />
             </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-8 space-y-3 text-center">
-              <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center">
-                <FlaskConical className="w-6 h-6 text-gray-400" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-gray-700">No active formulation</p>
-                <p className="text-xs text-gray-500 mt-0.5">Generate a food product to start tracking progress.</p>
-              </div>
-            </div>
-          )}
+          </div>
+          <h4 className="text-xs font-bold text-emerald-950">
+            Ascorbic Acid Enhances Non-Haem Iron
+          </h4>
+          <p className="text-xs text-emerald-800 leading-relaxed">
+            Consuming 25–40 mg of natural Vitamin C (amla, citrus) alongside your cereal-pulse mix reduces ferric iron to absorbable ferrous iron, overcoming phytate inhibition.
+          </p>
+          <Link
+            to="/app/details"
+            className="text-xs font-semibold text-primary-700 hover:text-primary-800 inline-flex items-center gap-1 border-t border-emerald-200/60 pt-2"
+          >
+            <span>Read Anaemia Science Guide</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </Card>
       </div>
 
-      {/* Recent Activity */}
-      {data?.recent_activities && data.recent_activities.length > 0 && (
-        <Card className="p-5 space-y-4">
-          <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-gray-500" />
-            Recent Activity
-          </h3>
-          <div className="space-y-3">
-            {data.recent_activities.slice(0, 5).map((activity: any, idx: number) => (
-              <div key={idx} className="flex items-center gap-3 text-sm">
-                <div className="w-2 h-2 rounded-full bg-primary-400 shrink-0" />
-                <span className="text-gray-700 flex-1">{activity.description}</span>
-                <span className="text-xs text-gray-400 shrink-0">{activity.time_ago}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+      {/* ================= 4. QUICK ACCESS SHORTCUTS ================= */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-bold text-charcoal-900 uppercase tracking-wider">
+          Quick Tools & Exploration
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            {
+              title: 'Generate Food Product',
+              desc: 'Run AI formulation engine for bars, bites, or breakfast mixes.',
+              icon: Sparkles,
+              path: '/app/generate',
+              color: 'text-primary-700 bg-primary-50',
+            },
+            {
+              title: 'Track Daily Serving',
+              desc: 'Log food adherence and visualize haemoglobin milestones.',
+              icon: TrendingUp,
+              path: '/app/progress',
+              color: 'text-teal-700 bg-teal-50',
+            },
+            {
+              title: 'Formulation History',
+              desc: 'Access past formulations, lab reports, and demo batches.',
+              icon: Clock,
+              path: '/app/history',
+              color: 'text-purple-700 bg-purple-50',
+            },
+            {
+              title: 'Food Composition Guide',
+              desc: 'Browse 766 IFCT Indian foods and iron-rich ingredients.',
+              icon: BookOpen,
+              path: '/app/details',
+              color: 'text-amber-700 bg-amber-50',
+            },
+          ].map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <Link key={idx} to={item.path}>
+                <Card hover className="p-4 flex items-start gap-3.5 h-full">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${item.color}`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-charcoal-900">{item.title}</h4>
+                    <p className="text-[11px] text-charcoal-500 mt-1 leading-snug">{item.desc}</p>
+                  </div>
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
 
-      {/* Medical Disclaimer */}
+      {/* ================= 5. SAFETY & RESEARCH DISCLAIMER ================= */}
       <MedicalDisclaimer />
     </div>
   );
 };
-

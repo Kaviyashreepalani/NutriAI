@@ -36,19 +36,22 @@ export const LoginPage: React.FC = () => {
       await login(email, password);
       navigate(from, { replace: true });
     } catch (err: any) {
-      setError(err.message || 'Login failed. Please check your credentials.');
+      const msg = err.response?.data?.error?.message || err.response?.data?.detail || err.message || 'Login failed. Please check your credentials.';
+      setError(msg);
     } finally {
       setLoading(false);
     }
   };
 
   const handleDevLogin = async (accountId: string) => {
+    setError('');
     setDevLoading(accountId);
     try {
       await loginWithDevAccount(accountId);
-      navigate('/app/generate', { replace: true });
+      navigate('/app', { replace: true });
     } catch (err: any) {
-      setError(err.message || 'Dev login failed');
+      const msg = err.response?.data?.error?.message || err.response?.data?.detail || err.message || 'Dev login failed';
+      setError(msg);
     } finally {
       setDevLoading(null);
     }

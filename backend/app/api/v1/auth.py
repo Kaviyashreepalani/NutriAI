@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import date, datetime, timezone
 from typing import Optional
@@ -52,29 +53,46 @@ def _make_fallback_session(acc: dict, uid: str) -> UserSessionResponse:
 
 
 async def _ensure_db_user(acc: dict, db: AsyncSession) -> models.User:
-    """Finds or creates a dev user in PostgreSQL."""
-    stmt = select(models.User).where(models.User.auth_uid == acc["uid"])
+    """Finds or creates a user in PostgreSQL by auth_uid or email."""
+    email_clean = acc["email"].lower().strip()
+    uid = acc["uid"]
+
+    # Search by auth_uid OR email
+    stmt = select(models.User).where(
+        (models.User.auth_uid == uid) | (models.User.email == email_clean)
+    )
     res = await db.execute(stmt)
     user = res.scalar_one_or_none()
 
-    if not user:
-        dob = acc.get("dob", date(1995, 1, 1))
-        user = models.User(
-            auth_uid=acc["uid"],
-            auth_provider="dev",
-            email=acc["email"],
-            email_verified=True,
-            role=acc.get("role", "user"),
-            preferred_language="en",
-            date_of_birth=dob,
-            status="active",
-        )
-        db.add(user)
-        await db.flush()
+    if user:
+        # If user exists with matching email but auth_uid is different, sync auth_uid
+        if user.auth_uid != uid:
+            user.auth_uid = uid
+            await db.commit()
+            await db.refresh(user)
+        return user
 
+    dob = acc.get("dob", date(1995, 1, 1))
+    user = models.User(
+        auth_uid=uid,
+        auth_provider="dev",
+        email=email_clean,
+        email_verified=True,
+        role=acc.get("role", "user"),
+        preferred_language="en",
+        date_of_birth=dob,
+        status="active",
+    )
+    db.add(user)
+    await db.flush()
+
+    # Profile
+    profile_stmt = select(models.UserProfile).where(models.UserProfile.user_id == user.id)
+    existing_profile = (await db.execute(profile_stmt)).scalar_one_or_none()
+    if not existing_profile:
         profile = models.UserProfile(
             user_id=user.id,
-            full_name=acc.get("full_name", "Demo User"),
+            full_name=acc.get("full_name", email_clean.split("@")[0].capitalize()),
             sex="female",
             city="Bengaluru",
             state="Karnataka",
@@ -83,12 +101,15 @@ async def _ensure_db_user(acc: dict, db: AsyncSession) -> models.User:
         )
         db.add(profile)
 
+    # Cart
+    cart_stmt = select(models.Cart).where(models.Cart.user_id == user.id)
+    existing_cart = (await db.execute(cart_stmt)).scalar_one_or_none()
+    if not existing_cart:
         cart = models.Cart(user_id=user.id)
         db.add(cart)
 
-        await db.commit()
-        await db.refresh(user)
-
+    await db.commit()
+    await db.refresh(user)
     return user
 
 
@@ -106,9 +127,9 @@ async def dev_login(payload: DevLoginRequest, db: Optional[AsyncSession] = Depen
     user_session: UserSessionResponse
     if db is not None:
         try:
-            user = await _ensure_db_user(acc, db)
+            user = await asyncio.wait_for(_ensure_db_user(acc, db), timeout=2.0)
             profile_stmt = select(models.UserProfile).where(models.UserProfile.user_id == user.id)
-            profile_res = await db.execute(profile_stmt)
+            profile_res = await asyncio.wait_for(db.execute(profile_stmt), timeout=2.0)
             profile = profile_res.scalar_one_or_none()
 
             age = user.age
@@ -149,8 +170,8 @@ async def login(payload: LoginRequest, db: Optional[AsyncSession] = Depends(get_
     if matching_key:
         return await dev_login(DevLoginRequest(account_key=matching_key), db=db)
 
-    # In dev mode, provision a custom dev user
-    uid = f"user-{uuid.uuid4().hex[:12]}"
+    # In dev mode, provision a custom dev user with deterministic uid based on email
+    uid = f"user-{uuid.uuid5(uuid.NAMESPACE_DNS, email_clean).hex[:12]}"
     acc = {
         "uid": uid,
         "email": email_clean,
@@ -166,7 +187,11 @@ async def login(payload: LoginRequest, db: Optional[AsyncSession] = Depends(get_
     user_session: UserSessionResponse
     if db is not None:
         try:
-            user = await _ensure_db_user(acc, db)
+            user = await asyncio.wait_for(_ensure_db_user(acc, db), timeout=2.0)
+            profile_stmt = select(models.UserProfile).where(models.UserProfile.user_id == user.id)
+            profile_res = await asyncio.wait_for(db.execute(profile_stmt), timeout=2.0)
+            profile = profile_res.scalar_one_or_none()
+
             user_session = UserSessionResponse(
                 id=user.id,
                 auth_uid=user.auth_uid,
@@ -176,7 +201,7 @@ async def login(payload: LoginRequest, db: Optional[AsyncSession] = Depends(get_
                 preferred_language=user.preferred_language,
                 date_of_birth=user.date_of_birth,
                 age=user.age,
-                full_name=acc["full_name"],
+                full_name=profile.full_name if profile else acc["full_name"],
                 profile_completion_pct=80,
                 requires_guardian_consent=False,
                 guardian_consent_granted=False,
@@ -283,24 +308,32 @@ async def create_or_get_session(payload: SessionRequest, db: Optional[AsyncSessi
     # Check if this token matches a known dev account
     matching_acc = None
     for acc in DEV_ACCOUNTS.values():
-        if acc["uid"] == auth_user.uid or acc["email"].lower() == auth_user.email.lower():
+        if acc["uid"] == auth_user.uid or (auth_user.email and acc["email"].lower() == auth_user.email.lower()):
             matching_acc = acc
             break
 
     if db is not None:
         try:
-            stmt = select(models.User).where(models.User.auth_uid == auth_user.uid)
-            res = await db.execute(stmt)
+            email_clean = auth_user.email.lower().strip() if auth_user.email else None
+            stmt = select(models.User).where(
+                (models.User.auth_uid == auth_user.uid) |
+                ((models.User.email == email_clean) if email_clean else False)
+            )
+            res = await asyncio.wait_for(db.execute(stmt), timeout=2.0)
             user = res.scalar_one_or_none()
 
-            if not user and matching_acc:
-                user = await _ensure_db_user(matching_acc, db)
-
             if not user:
-                raise UnauthorizedException("User registration incomplete. Call /auth/register first.")
+                acc_data = matching_acc or {
+                    "uid": auth_user.uid,
+                    "email": auth_user.email or f"{auth_user.uid}@nutriai.local",
+                    "role": auth_user.role or "user",
+                    "full_name": auth_user.email.split("@")[0].capitalize() if auth_user.email else "User",
+                    "dob": date(1998, 6, 15),
+                }
+                user = await asyncio.wait_for(_ensure_db_user(acc_data, db), timeout=2.0)
 
             profile_stmt = select(models.UserProfile).where(models.UserProfile.user_id == user.id)
-            profile_res = await db.execute(profile_stmt)
+            profile_res = await asyncio.wait_for(db.execute(profile_stmt), timeout=2.0)
             profile = profile_res.scalar_one_or_none()
 
             age = user.age
@@ -316,13 +349,11 @@ async def create_or_get_session(payload: SessionRequest, db: Optional[AsyncSessi
                 preferred_language=user.preferred_language,
                 date_of_birth=user.date_of_birth,
                 age=age,
-                full_name=profile.full_name if profile else (matching_acc.get("full_name") if matching_acc else None),
+                full_name=profile.full_name if profile else (matching_acc.get("full_name") if matching_acc else user.email.split("@")[0].capitalize()),
                 profile_completion_pct=profile.profile_completion_pct if profile else 100,
                 requires_guardian_consent=requires_consent,
                 guardian_consent_granted=has_consent,
             )
-        except UnauthorizedException:
-            raise
         except Exception:
             pass
 
