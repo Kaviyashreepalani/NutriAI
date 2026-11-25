@@ -14,22 +14,14 @@ async def lifespan(app: FastAPI):
     # 1. Enforce strict configuration validation
     settings.validate_runtime_configuration()
 
-    # 2. Check if DB is reachable before attempting schema creation and seed
-    if is_db_reachable(timeout=0.1):
-        try:
-            Base.metadata.create_all(bind=sync_engine)
-        except Exception as e:
-            print(f"Database schema auto-creation notice: {e}")
-
-        # 3. Optional auto-seed in dev mode
-        if settings.APP_ENV == "development":
-            try:
-                from app.seed.load import load_seed_data
-                load_seed_data()
-            except Exception as e:
-                print(f"Auto-seed completed or skipped: {e}")
-    else:
-        print("Database offline; running in resilient dev mode with fallback.")
+    # 2. Quick non-blocking database check
+    try:
+        if is_db_reachable(timeout=1.0):
+            print("Connected to Supabase PostgreSQL.")
+        else:
+            print("Database offline; running in resilient dev mode with fallback.")
+    except Exception:
+        print("Database check skipped; running in resilient dev mode.")
 
     yield
 
@@ -50,6 +42,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.parsed_allowed_origins or ["*"],
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

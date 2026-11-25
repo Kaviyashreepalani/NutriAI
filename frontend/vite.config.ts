@@ -1,6 +1,31 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import net from 'net';
+
+let detectedPort = 8001;
+
+function probePort(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const s = new net.Socket();
+    s.setTimeout(150);
+    s.on('connect', () => { s.destroy(); resolve(true); });
+    s.on('error', () => { s.destroy(); resolve(false); });
+    s.on('timeout', () => { s.destroy(); resolve(false); });
+    s.connect(port, '127.0.0.1');
+  });
+}
+
+// Check which backend port (8001 or 8000) is running
+const checkBackendPort = async () => {
+  if (await probePort(8001)) {
+    detectedPort = 8001;
+  } else if (await probePort(8000)) {
+    detectedPort = 8000;
+  }
+};
+checkBackendPort();
+setInterval(checkBackendPort, 3000);
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -13,38 +38,20 @@ export default defineConfig({
   },
 
   server: {
-    port: 5173,
+    port: 3000,
+    strictPort: false,
     host: true,
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8001',
         changeOrigin: true,
+        router: () => `http://127.0.0.1:${detectedPort}`,
       },
     },
   },
 
   build: {
-    chunkSizeWarningLimit: 600,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          // Core React runtime
-          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-          // State management
-          'vendor-query': ['@tanstack/react-query'],
-          // Forms
-          'vendor-forms': ['react-hook-form', '@hookform/resolvers', 'zod'],
-          // Charts
-          'vendor-charts': ['recharts'],
-          // i18n
-          'vendor-i18n': ['i18next', 'react-i18next', 'i18next-http-backend', 'i18next-browser-languagedetector'],
-          // HTTP client
-          'vendor-http': ['axios'],
-          // Icons (large library)
-          'vendor-icons': ['lucide-react'],
-        },
-      },
-    },
+    chunkSizeWarningLimit: 1200,
   },
 
   // Vitest config (kept alongside Vite config)

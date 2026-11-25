@@ -113,7 +113,7 @@ export const App: React.FC = () => {
               </RequireAuth>
             }
           >
-            <Route index element={<Navigate to="/app/generate" replace />} />
+            <Route index element={<DashboardPage />} />
             <Route path="generate" element={<GenerateWizard />} />
             <Route path="progress" element={<ProgressPage />} />
             <Route path="history" element={<HistoryPage />} />

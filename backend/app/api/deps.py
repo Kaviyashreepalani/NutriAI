@@ -51,24 +51,32 @@ async def get_current_user(
         )
 
     try:
-        stmt = select(models.User).where(models.User.auth_uid == auth_user.uid)
+        email_clean = auth_user.email.lower().strip() if auth_user.email else None
+        stmt = select(models.User).where(
+            (models.User.auth_uid == auth_user.uid) |
+            ((models.User.email == email_clean) if email_clean else False)
+        )
         result = await db.execute(stmt)
         user = result.scalar_one_or_none()
+        if user and user.auth_uid != auth_user.uid:
+            user.auth_uid = auth_user.uid
+            await db.commit()
+            await db.refresh(user)
     except Exception:
         user = None
 
     if not user:
         if auth_user.provider == "dev":
             from app.services.auth.dev_provider import DEV_ACCOUNTS
-            matching = next((v for v in DEV_ACCOUNTS.values() if v["uid"] == auth_user.uid), None)
+            matching = next((v for v in DEV_ACCOUNTS.values() if v["uid"] == auth_user.uid or (auth_user.email and v["email"].lower() == auth_user.email.lower())), None)
             dob = matching.get("dob", date(1995, 1, 1)) if matching else date(1995, 1, 1)
             role = matching.get("role", "user") if matching else "user"
-            full_name = matching.get("full_name", "Demo User") if matching else "Demo User"
+            full_name = matching.get("full_name", "Demo User") if matching else (auth_user.email.split("@")[0].capitalize() if auth_user.email else "Demo User")
             try:
                 user = models.User(
                     auth_uid=auth_user.uid,
                     auth_provider="dev",
-                    email=auth_user.email,
+                    email=auth_user.email or f"{auth_user.uid}@nutriai.local",
                     email_verified=True,
                     role=role,
                     preferred_language="en",
@@ -92,11 +100,12 @@ async def get_current_user(
                 await db.refresh(user)
                 return user
             except Exception:
+                await db.rollback()
                 return models.User(
-                    id=uuid.UUID("00000000-0000-0000-0000-" + auth_user.uid.replace("-", "")[:12].ljust(12, "0")),
+                    id=uuid.uuid5(uuid.NAMESPACE_DNS, auth_user.uid),
                     auth_uid=auth_user.uid,
                     auth_provider="dev",
-                    email=auth_user.email,
+                    email=auth_user.email or f"{auth_user.uid}@nutriai.local",
                     email_verified=True,
                     role=role,
                     preferred_language="en",
