@@ -1,324 +1,196 @@
-"""Idempotent seed data loader for NutriAI.
-Run with: python -m app.seed.load
-"""
-import uuid
-from datetime import date, datetime, timezone
-from sqlalchemy import select
-from app.db.session import SyncSessionLocal, sync_engine, Base
-import app.db.models as models
+"""Idempotent seed / upgrade of reference data. Safe to run on every start.
 
-from app.seed.data.ingredients import INGREDIENTS_SEED
-from app.seed.data.rules import RULE_SETS_SEED, PRODUCT_CATEGORIES_SEED
-from app.seed.data.references import NUTRIENT_REFERENCES_SEED
-from app.seed.data.statistics import STATISTICS_SEED
+Run with:  python -m app.seed.load
+"""
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+import app.db.models as models
+from app.core.config import settings
+from app.core.security import hash_password
+from app.db.session import SyncSessionLocal
 from app.seed.data.education import EDUCATION_MODULES_SEED
+from app.seed.data.ingredients import INGREDIENTS_SEED
+from app.seed.data.rules import PRODUCT_CATEGORIES_SEED
+from app.seed.data.statistics import STATISTICS_SEED
+from app.services.assessment.evaluator import evaluate
+from app.services.assessment.reference import RULE_VERSION
+from app.services.formulation.pipeline import run_pipeline
+from app.services.formulation.repository import build_formulation_rows, load_ingredients_sync
 from app.services.ocr.normalizer import PARAMETER_DEFINITIONS
+
+UNIT_BY_NUTRIENT = {"iron": "mg", "vit_c": "mg", "calcium": "mg", "sodium": "mg", "protein": "g", "fat": "g", "sat_fat": "g",
+                    "added_sugar": "g", "fibre": "g", "energy": "kcal", "folate": "ug", "b12": "ug", "phytate_flag": "flag"}
+
+
+def _years_ago(years: int) -> date:
+    t = date.today()
+    return date(t.year - years, 6, 15) if (t.month, t.day) >= (6, 15) else date(t.year - years - 1, 6, 15)
+
+
+DEMO_USERS = [
+    {"email": "ananya.demo@nutriai.app", "full_name": "Ananya (demo, 15 y)", "dob": lambda: _years_ago(15), "role": "user",
+     "diet": "vegetarian", "allergens": ["peanut"], "guardian": True, "height": 152.0, "weight": 42.0},
+    {"email": "kavita.demo@nutriai.app", "full_name": "Kavita (demo, 28 y)", "dob": lambda: _years_ago(28), "role": "user",
+     "diet": "vegan", "allergens": [], "guardian": False, "height": 160.0, "weight": 52.0},
+    {"email": "sunita.demo@nutriai.app", "full_name": "Sunita (demo, 42 y)", "dob": lambda: _years_ago(42), "role": "user",
+     "diet": "eggetarian", "allergens": ["sesame"], "guardian": False, "height": 155.0, "weight": 60.0},
+    {"email": "admin@nutriai.app", "full_name": "NutriAI Admin", "dob": lambda: _years_ago(35), "role": "admin",
+     "diet": "vegetarian", "allergens": [], "guardian": False, "height": 165.0, "weight": 62.0},
+]
+
+
+def seed_lab_parameters(db):
+    existing = {p.code for p in db.execute(select(models.LabParameter)).scalars()}
+    for code, meta in PARAMETER_DEFINITIONS.items():
+        if code not in existing:
+            db.add(models.LabParameter(code=code, display_name={"en": code}, canonical_unit=meta["canonical_unit"],
+                                       allowed_units=meta["allowed_units"], plausible_min=meta["plausible_min"],
+                                       plausible_max=meta["plausible_max"], aliases=meta["aliases"]))
+    db.commit()
+
+
+def seed_rule_set(db):
+    if not db.execute(select(models.AssessmentRuleSet).where(models.AssessmentRuleSet.version == RULE_VERSION)).scalar_one_or_none():
+        db.add(models.AssessmentRuleSet(version=RULE_VERSION, rules={"engine": "app.services.assessment.evaluator", "version": RULE_VERSION},
+                                        status="draft"))
+        db.commit()
+
+
+def seed_categories(db):
+    for cat in PRODUCT_CATEGORIES_SEED:
+        row = db.execute(select(models.ProductCategory).where(models.ProductCategory.slug == cat["slug"])).scalar_one_or_none()
+        if row is None:
+            db.add(models.ProductCategory(slug=cat["slug"], name=cat["name"], description=cat["description"], format_template=cat["format_template"]))
+        else:
+            row.name, row.description, row.format_template = cat["name"], cat["description"], cat["format_template"]
+    db.commit()
+
+
+def seed_ingredients(db):
+    for data in INGREDIENTS_SEED:
+        ing = db.execute(select(models.Ingredient).options(selectinload(models.Ingredient.nutrients))
+                         .where(models.Ingredient.name == data["name"])).scalar_one_or_none()
+        if ing is None:
+            ing = models.Ingredient(name=data["name"], local_names=data["local_names"], category=data["category"],
+                                    diet_class=data["diet_class"], allergens=data["allergens"], cost_per_kg_inr=data["cost_per_kg_inr"],
+                                    cost_as_of=date.today(), availability=data.get("availability", "high"),
+                                    processing_notes=data.get("processing_notes", ""), min_inclusion_pct=data.get("min_inclusion_pct", 0.0),
+                                    max_inclusion_pct=data.get("max_inclusion_pct", 100.0), data_status="draft", version=1)
+            db.add(ing)
+            db.flush()
+            have = set()
+        else:
+            have = {n.nutrient_code for n in ing.nutrients}
+            if ing.version == 1:  # not curated by an admin yet -> keep in sync with seed data
+                ing.max_inclusion_pct = data.get("max_inclusion_pct", ing.max_inclusion_pct)
+                ing.allergens = data["allergens"]
+        for code, amount in data["nutrients"].items():
+            if code in have:
+                continue
+            value = (1.0 if amount else 0.0) if isinstance(amount, bool) else float(amount)
+            db.add(models.IngredientNutrient(ingredient_id=ing.id, nutrient_code=code, amount_per_100g=value,
+                                             unit=UNIT_BY_NUTRIENT.get(code, "unit"), source="PLACEHOLDER_DEMO",
+                                             source_ref="Draft profile pending IFCT 2017 verification"))
+    db.commit()
+
+
+def seed_statistics(db):
+    for stat in STATISTICS_SEED:
+        if db.execute(select(models.Statistic).where(models.Statistic.metric_name == stat["metric_name"])).scalar_one_or_none():
+            continue
+        ref_id = None
+        if stat.get("citation"):
+            ref = models.ReferenceCatalog(citation=stat["citation"], year=2021)
+            db.add(ref)
+            db.flush()
+            ref_id = ref.id
+        db.add(models.Statistic(metric_name=stat["metric_name"], value=stat["value"], unit=stat["unit"],
+                                population_group=stat["population_group"], survey_name=stat["survey_name"],
+                                survey_year=stat["survey_year"], definition=stat["definition"], reference_id=ref_id, status=stat["status"]))
+    db.commit()
+
+
+def seed_education(db):
+    for edu in EDUCATION_MODULES_SEED:
+        row = db.execute(select(models.EducationalContent).where(models.EducationalContent.slug == edu["slug"])).scalar_one_or_none()
+        if row is None:
+            db.add(models.EducationalContent(slug=edu["slug"], category=edu["category"], title=edu["title"], body=edu["body"],
+                                             status=edu["status"], translation_review_status=edu["translation_review_status"],
+                                             references_list=edu["references_list"]))
+    db.commit()
+
+
+def seed_catalog(db):
+    """One ready-made catalog product per format, computed by the real optimiser for a typical adult woman."""
+    ingredients = load_ingredients_sync(db)
+    generic = evaluate(25, "not_pregnant", {})["nutrient_targets"]
+    for cat in db.execute(select(models.ProductCategory)).scalars().all():
+        exists = db.execute(select(models.ProductFormulation.id).where(models.ProductFormulation.is_catalog.is_(True),
+                            models.ProductFormulation.category_id == cat.id).limit(1)).first()
+        if exists:
+            continue
+        result = run_pipeline(ingredients, {"format_template": cat.format_template}, generic, "vegetarian", [], 30.0)
+        if not result["options"]:
+            print(f"  - no catalog recipe for {cat.slug}: {result['infeasible']}")
+            continue
+        from app.api.serializers import product_name
+
+        best = result["options"][0]
+        f, rows = build_formulation_rows(best, cat, generic, product_name(cat.slug, best), None, True, "vegetarian", [], "CAT")
+        db.add(f)
+        db.add_all(rows)
+    db.commit()
+
+
+def seed_demo_users(db):
+    if not settings.ENABLE_DEMO_ACCOUNTS or settings.APP_ENV == "production":
+        return
+    for u in DEMO_USERS:
+        user = db.execute(select(models.User).where(models.User.email == u["email"])).scalar_one_or_none()
+        if user is not None:
+            if not user.password_hash:
+                user.password_hash = hash_password(settings.DEMO_PASSWORD)
+            continue
+        user = models.User(auth_uid=f"local:{u['email']}", auth_provider="local", email=u["email"],
+                           password_hash=hash_password(settings.DEMO_PASSWORD), email_verified=True, role=u["role"],
+                           preferred_language="en", date_of_birth=u["dob"](), status="active")
+        db.add(user)
+        db.flush()
+        db.add(models.UserProfile(user_id=user.id, full_name=u["full_name"], sex="female", city="Chennai", state="Tamil Nadu",
+                                  profile_completion_pct=70))
+        for purpose in ("data_processing", "health_data"):
+            db.add(models.Consent(user_id=user.id, subject_type="self", purpose=purpose, granted=True))
+        if u["guardian"]:
+            g = models.Consent(user_id=user.id, subject_type="guardian", guardian_name="Demo Parent", guardian_relation="mother",
+                               guardian_contact="9000000000", purpose="data_processing", granted=True)
+            db.add(g)
+            db.flush()
+            user.guardian_consent_id = g.id
+        db.add(models.DietaryPreference(user_id=user.id, diet_type=u["diet"], budget_per_serving_inr=30.0))
+        for a in u["allergens"]:
+            db.add(models.Allergy(user_id=user.id, allergen_code=a))
+        db.add(models.HealthInformation(user_id=user.id, pregnancy_status="not_pregnant"))
+        bmi = u["weight"] / ((u["height"] / 100) ** 2)
+        db.add(models.PhysicalMeasurement(user_id=user.id, measured_on=date.today(), height_cm=u["height"], weight_kg=u["weight"], bmi=round(bmi, 2)))
+        db.add(models.Cart(user_id=user.id))
+    db.commit()
 
 
 def load_seed_data():
-    print("Beginning idempotent database seed...")
-    # Ensure tables are created
-    Base.metadata.create_all(bind=sync_engine)
-
     db = SyncSessionLocal()
     try:
-        # 1. Seed Lab Parameters
-        print("Seeding Lab Parameters...")
-        for code, meta in PARAMETER_DEFINITIONS.items():
-            existing = db.execute(select(models.LabParameter).where(models.LabParameter.code == code)).scalar_one_or_none()
-            if not existing:
-                param = models.LabParameter(
-                    code=code,
-                    display_name={
-                        "en": code.replace("_", " ").title(),
-                        "ta": code,
-                        "hi": code,
-                        "te": code,
-                        "ml": code,
-                    },
-                    canonical_unit=meta["canonical_unit"],
-                    allowed_units=meta["allowed_units"],
-                    plausible_min=meta["plausible_min"],
-                    plausible_max=meta["plausible_max"],
-                    aliases=meta["aliases"],
-                )
-                db.add(param)
-        db.commit()
-
-        # 2. Seed Assessment Rule Sets
-        print("Seeding Rule Sets...")
-        for rset in RULE_SETS_SEED:
-            existing = db.execute(select(models.AssessmentRuleSet).where(models.AssessmentRuleSet.version == rset["version"])).scalar_one_or_none()
-            if not existing:
-                db_rule = models.AssessmentRuleSet(
-                    version=rset["version"],
-                    rules=rset["rules"],
-                    status=rset["status"],
-                )
-                db.add(db_rule)
-        db.commit()
-
-        # 3. Seed Product Categories
-        print("Seeding Product Categories...")
-        for cat in PRODUCT_CATEGORIES_SEED:
-            existing = db.execute(select(models.ProductCategory).where(models.ProductCategory.slug == cat["slug"])).scalar_one_or_none()
-            if not existing:
-                db_cat = models.ProductCategory(
-                    slug=cat["slug"],
-                    name=cat["name"],
-                    description=cat["description"],
-                    format_template=cat["format_template"],
-                )
-                db.add(db_cat)
-        db.commit()
-
-        # 4. Seed Nutrient Reference Values (RDA)
-        print("Seeding Nutrient Reference Values...")
-        for ref in NUTRIENT_REFERENCES_SEED:
-            existing = db.execute(
-                select(models.NutrientReferenceValue).where(
-                    models.NutrientReferenceValue.nutrient_code == ref["nutrient_code"],
-                    models.NutrientReferenceValue.life_stage == ref["life_stage"],
-                    models.NutrientReferenceValue.version == "v2020.1",
-                )
-            ).scalar_one_or_none()
-            if not existing:
-                db_ref = models.NutrientReferenceValue(
-                    nutrient_code=ref["nutrient_code"],
-                    life_stage=ref["life_stage"],
-                    value=ref["value"],
-                    unit=ref["unit"],
-                    source_document="PLACEHOLDER_DEMO",
-                    version="v2020.1",
-                    effective_from=date(2020, 1, 1),
-                    status="draft",
-                )
-                db.add(db_ref)
-        db.commit()
-
-        # 5. Seed Ingredients and Nutrients
-        print("Seeding 40 Ingredients & Draft Nutrients...")
-        for ing_data in INGREDIENTS_SEED:
-            existing = db.execute(select(models.Ingredient).where(models.Ingredient.name == ing_data["name"])).scalar_one_or_none()
-            if not existing:
-                db_ing = models.Ingredient(
-                    name=ing_data["name"],
-                    local_names=ing_data["local_names"],
-                    category=ing_data["category"],
-                    diet_class=ing_data["diet_class"],
-                    allergens=ing_data["allergens"],
-                    cost_per_kg_inr=ing_data["cost_per_kg_inr"],
-                    cost_as_of=date.today(),
-                    availability=ing_data.get("availability", "high"),
-                    processing_notes=ing_data.get("processing_notes", ""),
-                    min_inclusion_pct=ing_data.get("min_inclusion_pct", 0.0),
-                    max_inclusion_pct=ing_data.get("max_inclusion_pct", 100.0),
-                    data_status="draft",
-                    version=1,
-                )
-                db.add(db_ing)
-                db.flush()
-
-                # Add nutrients
-                for nut_code, amount in ing_data["nutrients"].items():
-                    db_nut = models.IngredientNutrient(
-                        ingredient_id=db_ing.id,
-                        nutrient_code=nut_code,
-                        amount_per_100g=float(amount) if isinstance(amount, (int, float)) else (1.0 if amount else 0.0),
-                        unit="mg" if nut_code in ("iron", "vit_c", "calcium", "sodium") else ("g" if nut_code in ("protein", "fat", "added_sugar", "fibre") else ("kcal" if nut_code == "energy" else "ug")),
-                        source="PLACEHOLDER_DEMO",
-                        source_ref="Draft Estimation",
-                        is_heme_iron=False,
-                    )
-                    db.add(db_nut)
-        db.commit()
-
-        # 6. Seed Statistics
-        print("Seeding Epidemiological Statistics...")
-        for stat in STATISTICS_SEED:
-            existing = db.execute(select(models.Statistic).where(models.Statistic.metric_name == stat["metric_name"])).scalar_one_or_none()
-            if not existing:
-                # Add reference if citation present
-                ref_id = None
-                if stat.get("citation"):
-                    ref = models.ReferenceCatalog(citation=stat["citation"], year=2021)
-                    db.add(ref)
-                    db.flush()
-                    ref_id = ref.id
-
-                db_stat = models.Statistic(
-                    metric_name=stat["metric_name"],
-                    value=stat["value"],
-                    unit=stat["unit"],
-                    population_group=stat["population_group"],
-                    survey_name=stat["survey_name"],
-                    survey_year=stat["survey_year"],
-                    definition=stat["definition"],
-                    reference_id=ref_id,
-                    status=stat["status"],
-                )
-                db.add(db_stat)
-        db.commit()
-
-        # 7. Seed Educational Content
-        print("Seeding Educational Modules...")
-        for edu in EDUCATION_MODULES_SEED:
-            existing = db.execute(select(models.EducationalContent).where(models.EducationalContent.slug == edu["slug"])).scalar_one_or_none()
-            if not existing:
-                db_edu = models.EducationalContent(
-                    slug=edu["slug"],
-                    category=edu["category"],
-                    title=edu["title"],
-                    body=edu["body"],
-                    status=edu["status"],
-                    translation_review_status=edu["translation_review_status"],
-                    references_list=edu["references_list"],
-                )
-                db.add(db_edu)
-        db.commit()
-
-        # 8. Seed Demo Users
-        print("Seeding 3 Clinical Demo Users...")
-        demo_users_data = [
-            {
-                "uid": "dev-user-adolescent-uid",
-                "email": "adolescent.girl@example.org",
-                "dob": date(2010, 5, 14),  # 16-year-old
-                "full_name": "Ananya Sharma",
-                "role": "user",
-                "diet": "vegetarian",
-                "allergens": ["peanut"],
-                "height": 158.0,
-                "weight": 46.0,
-            },
-            {
-                "uid": "dev-user-woman28-uid",
-                "email": "woman28.vegan@example.org",
-                "dob": date(1998, 8, 20),  # 28-year-old
-                "full_name": "Pooja Hegde",
-                "role": "user",
-                "diet": "vegan",
-                "allergens": [],
-                "height": 162.0,
-                "weight": 54.0,
-            },
-            {
-                "uid": "dev-user-woman42-uid",
-                "email": "woman42.eggetarian@example.org",
-                "dob": date(1984, 11, 2),  # 42-year-old
-                "full_name": "Dr. Sunita Rao",
-                "role": "user",
-                "diet": "eggetarian",
-                "allergens": [],
-                "height": 155.0,
-                "weight": 60.0,
-            },
-            {
-                "uid": "dev-admin-uid",
-                "email": "admin@nutriai.example.org",
-                "dob": date(1990, 1, 1),
-                "full_name": "Admin User",
-                "role": "admin",
-                "diet": "vegetarian",
-                "allergens": [],
-                "height": 165.0,
-                "weight": 65.0,
-            },
-            {
-                "uid": "dev-nutritionist-uid",
-                "email": "nutritionist@nutriai.example.org",
-                "dob": date(1988, 3, 15),
-                "full_name": "Dr. Aruna Swaminathan (Nutritionist)",
-                "role": "nutritionist",
-                "diet": "vegetarian",
-                "allergens": [],
-                "height": 160.0,
-                "weight": 58.0,
-            },
-        ]
-
-        for u in demo_users_data:
-            existing = db.execute(select(models.User).where(models.User.email == u["email"])).scalar_one_or_none()
-            if not existing:
-                user = models.User(
-                    auth_uid=u["uid"],
-                    auth_provider="dev",
-                    email=u["email"],
-                    email_verified=True,
-                    role=u["role"],
-                    preferred_language="en",
-                    date_of_birth=u["dob"],
-                    status="active",
-                )
-                db.add(user)
-                db.flush()
-
-                # Profile
-                profile = models.UserProfile(
-                    user_id=user.id,
-                    full_name=u["full_name"],
-                    sex="female",
-                    city="Bengaluru",
-                    state="Karnataka",
-                    pin_code="560001",
-                    profile_completion_pct=100,
-                )
-                db.add(profile)
-
-                # Physical Measurement
-                h_m = u["height"] / 100.0
-                bmi = round(u["weight"] / (h_m * h_m), 1)
-                meas = models.PhysicalMeasurement(
-                    user_id=user.id,
-                    measured_on=date.today(),
-                    height_cm=u["height"],
-                    weight_kg=u["weight"],
-                    bmi=bmi,
-                    source="clinical_demo",
-                )
-                db.add(meas)
-
-                # Dietary Preference
-                diet = models.DietaryPreference(
-                    user_id=user.id,
-                    diet_type=u["diet"],
-                    disliked_foods=[],
-                    favourite_foods=[],
-                    meals_per_day=3,
-                    budget_per_serving_inr=30.0,
-                    preferred_format_ids=["bars", "laddoos"],
-                )
-                db.add(diet)
-
-                # Allergies
-                for allergen in u["allergens"]:
-                    allergy = models.Allergy(
-                        user_id=user.id,
-                        allergen_code=allergen,
-                        kind="allergy",
-                        severity="severe",
-                        is_active=True,
-                    )
-                    db.add(allergy)
-
-                # Health Information
-                health = models.HealthInformation(
-                    user_id=user.id,
-                    known_deficiencies=[],
-                    pregnancy_status="not_pregnant",
-                )
-                db.add(health)
-
-                # Cart
-                cart = models.Cart(user_id=user.id)
-                db.add(cart)
-
-        db.commit()
-        print("Idempotent seed completed successfully!")
+        for label, fn in (("lab parameters", seed_lab_parameters), ("rule set", seed_rule_set), ("product formats", seed_categories),
+                          ("ingredients", seed_ingredients), ("statistics", seed_statistics), ("learning content", seed_education),
+                          ("catalog products", seed_catalog), ("demo accounts", seed_demo_users)):
+            print(f"Seeding {label}...")
+            fn(db)
+        print("Seed complete.")
     finally:
         db.close()
 
 
 if __name__ == "__main__":
     load_seed_data()
-

@@ -1,13 +1,15 @@
 import os
 from typing import List
 
-# Constrain OpenBLAS / OpenMP threading on Windows to prevent memory allocation faults
+# Constrain OpenBLAS / OpenMP threading to prevent memory allocation faults on small machines
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
 
-from pydantic import Field, field_validator
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_SECRET = "dev-secret-key-at-least-32-chars-long-for-testing"
 
 
 class Settings(BaseSettings):
@@ -18,20 +20,26 @@ class Settings(BaseSettings):
     )
 
     APP_ENV: str = Field(default="development")
-    DEBUG: bool = Field(default=True)
-    SECRET_KEY: str = Field(default="dev-secret-key-at-least-32-chars-long-for-testing")
+    # Off by default so internal error text is never sent to browsers unless explicitly enabled.
+    DEBUG: bool = Field(default=False)
+    SECRET_KEY: str = Field(default=_DEV_SECRET)
     ENCRYPTION_KEY: str = Field(default="dGhpc2lzYTMyeWVhcmxvbmctc2VjcmV0LWtleS1mb3ItZGV2")
+    ACCESS_TOKEN_TTL_HOURS: int = Field(default=24)
+
+    # Auth: "local" = NutriAI's own email + password (bcrypt) with signed JWTs.
+    # Legacy values "dev"/"supabase"/"firebase" are accepted and treated as "local".
+    AUTH_PROVIDER: str = Field(default="local")
+    # Seeds demo personas (with the shared DEMO_PASSWORD) so the app can be shown without sign-up.
+    ENABLE_DEMO_ACCOUNTS: bool = Field(default=True)
+    DEMO_PASSWORD: str = Field(default="NutriAI@2026")
 
     DATA_PLATFORM: str = Field(default="supabase")
-    AUTH_PROVIDER: str = Field(default="dev")
-    STORAGE_PROVIDER: str = Field(default="s3")
+    # Storage for uploaded lab reports: local (disk), s3, supabase, firebase
+    STORAGE_PROVIDER: str = Field(default="local")
+    LOCAL_STORAGE_DIR: str = Field(default="storage")
 
-    DATABASE_URL: str = Field(
-        default="postgresql+asyncpg://postgres:postgres@localhost:5432/nutriai"
-    )
-    DATABASE_DIRECT_URL: str = Field(
-        default="postgresql://postgres:postgres@localhost:5432/nutriai"
-    )
+    DATABASE_URL: str = Field(default="postgresql+asyncpg://postgres:postgres@localhost:5432/nutriai")
+    DATABASE_DIRECT_URL: str = Field(default="")
 
     # Supabase
     SUPABASE_URL: str = Field(default="")
@@ -54,10 +62,15 @@ class Settings(BaseSettings):
     S3_BUCKET_NAME: str = Field(default="nutriai-reports")
     S3_REGION: str = Field(default="us-east-1")
 
-    # LLM
-    LLM_PROVIDER: str = Field(default="mock")
+    # LLM — "auto" uses Gemini when GEMINI_API_KEY is set, otherwise Anthropic when its key is set,
+    # otherwise deterministic templates (the app works fully offline).
+    LLM_PROVIDER: str = Field(default="auto")
     GEMINI_API_KEY: str = Field(default="")
+    # Comma-separated list, tried in order (Google retires model IDs over time).
+    GEMINI_MODELS: str = Field(default="gemini-3.5-flash,gemini-2.5-flash,gemini-flash-latest")
     ANTHROPIC_API_KEY: str = Field(default="")
+    ANTHROPIC_MODEL: str = Field(default="claude-haiku-5-5")
+    LLM_TIMEOUT_SECONDS: float = Field(default=25.0)
 
     # Speech
     SPEECH_PROVIDER: str = Field(default="mock")
@@ -66,13 +79,17 @@ class Settings(BaseSettings):
     BHASHINI_USER_ID: str = Field(default="")
 
     # OCR
-    ENABLE_LLM_OCR_FALLBACK: bool = Field(default=False)
+    ENABLE_LLM_OCR: bool = Field(default=True)
     OCR_CONFIDENCE_THRESHOLD: float = Field(default=0.75)
+    MAX_UPLOAD_MB: int = Field(default=10)
 
     # Safety
+    # When true, users with a "refer_to_doctor" finding may still generate a food product (with a banner).
+    # Severe anaemia / out-of-scope ("blocked") is never generated regardless of this flag.
     ALLOW_GENERATION_WITH_REFERRAL: bool = Field(default=True)
-    DEFAULT_IRON_TARGET_MIN_MG: float = Field(default=4.0)
-    DEFAULT_IRON_TARGET_MAX_MG: float = Field(default=5.0)
+
+    # Rate limiting (requests per minute per client IP for auth endpoints)
+    AUTH_RATE_LIMIT_PER_MINUTE: int = Field(default=20)
 
     # CORS
     FRONTEND_URL: str = Field(default="http://localhost:5173")
@@ -84,29 +101,34 @@ class Settings(BaseSettings):
     def parsed_allowed_origins(self) -> List[str]:
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
 
+    @property
+    def gemini_models(self) -> List[str]:
+        return [m.strip() for m in self.GEMINI_MODELS.split(",") if m.strip()]
+
+    @property
+    def sync_database_url(self) -> str:
+        """psycopg2 URL used by Alembic and seed scripts."""
+        url = self.DATABASE_DIRECT_URL or self.DATABASE_URL
+        for prefix in ("postgresql+asyncpg://", "postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg2://" + url[len(prefix):]
+        return url
+
+    @property
+    def async_database_url(self) -> str:
+        url = self.DATABASE_URL
+        for prefix in ("postgresql+psycopg2://", "postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+asyncpg://" + url[len(prefix):]
+        return url
+
     def validate_runtime_configuration(self) -> None:
-        """Enforce strict startup configuration checks and safety rules."""
+        """Fail fast on unsafe production configuration."""
         if self.APP_ENV == "production":
-            if self.AUTH_PROVIDER == "dev":
-                raise ValueError(
-                    "FATAL SECURITY VIOLATION: AUTH_PROVIDER cannot be 'dev' when APP_ENV=production. "
-                    "Configure 'supabase' or 'firebase' auth for production deployment."
-                )
-            if "change-this" in self.SECRET_KEY or len(self.SECRET_KEY) < 32:
-                raise ValueError("FATAL SECURITY VIOLATION: SECRET_KEY must be a strong key >= 32 chars in production.")
-
-        if self.AUTH_PROVIDER == "supabase":
-            if not self.SUPABASE_URL or not self.SUPABASE_JWT_SECRET:
-                raise ValueError(
-                    "CONFIGURATION ERROR: SUPABASE_URL and SUPABASE_JWT_SECRET are required when AUTH_PROVIDER='supabase'."
-                )
-
-        if self.AUTH_PROVIDER == "firebase":
-            if not self.FIREBASE_PROJECT_ID:
-                raise ValueError(
-                    "CONFIGURATION ERROR: FIREBASE_PROJECT_ID is required when AUTH_PROVIDER='firebase'."
-                )
+            if self.SECRET_KEY == _DEV_SECRET or "change-this" in self.SECRET_KEY or len(self.SECRET_KEY) < 32:
+                raise ValueError("SECRET_KEY must be a strong random key (>= 32 chars) in production.")
+            if self.DEBUG:
+                raise ValueError("DEBUG must be false in production.")
 
 
 settings = Settings()
-

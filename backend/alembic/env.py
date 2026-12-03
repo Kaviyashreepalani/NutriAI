@@ -23,7 +23,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Set database URL dynamically from environment (escaping % for configparser)
-config.set_main_option("sqlalchemy.url", settings.DATABASE_DIRECT_URL.replace("%", "%%"))
+config.set_main_option("sqlalchemy.url", settings.sync_database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 

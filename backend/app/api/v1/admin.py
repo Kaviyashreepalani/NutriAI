@@ -1,178 +1,119 @@
+"""Admin & nutritionist console. Nutritionists can read and curate ingredient data; only admins manage orders,
+statistics and audit logs. No endpoint here exposes any user's health data."""
 import uuid
-from datetime import date, datetime, timezone
-from typing import Any, Dict, List
-from fastapi import APIRouter, Depends, status
-from sqlalchemy import desc, select
+from typing import Optional
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.api.deps import get_current_user, log_audit_event, require_role
+
+import app.db.models as models
+from app.api.deps import log_audit_event, require_role
+from app.api.serializers import iso, num
 from app.core.errors import NotFoundException
 from app.db.session import get_db
-import app.db.models as models
-from app.schemas.admin import (
-    IngredientCreateUpdate,
-    OrderStatusUpdateRequest,
-    StatisticVerifyRequest,
-)
 
-router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_role(["admin", "nutritionist"]))])
+router = APIRouter(prefix="/admin", tags=["admin"])
+staff = require_role(["admin", "nutritionist"])
+admin_only = require_role(["admin"])
 
 
-# 1. Ingredients Management
+class IngredientUpdate(BaseModel):
+    cost_per_kg_inr: Optional[float] = Field(default=None, gt=0, le=100000)
+    availability: Optional[str] = Field(default=None, pattern="^(high|medium|seasonal|discontinued)$")
+    max_inclusion_pct: Optional[float] = Field(default=None, gt=0, le=100)
+    data_status: Optional[str] = Field(default=None, pattern="^(draft|verified)$")
+
+
+class OrderStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(confirmed|processing|shipped|delivered|cancelled)$")
+    note: Optional[str] = Field(default=None, max_length=300)
+
+
+class StatisticUpdate(BaseModel):
+    value: Optional[float] = None
+    status: str = Field(pattern="^(verified|pending)$")
+
+
+@router.get("/overview")
+async def overview(user: models.User = Depends(staff), db: AsyncSession = Depends(get_db)):
+    async def count(model, *where):
+        return (await db.execute(select(func.count()).select_from(model).where(*where))).scalar_one()
+    return {
+        "users": await count(models.User, models.User.deleted_at.is_(None)),
+        "reports": await count(models.UploadedReport, models.UploadedReport.deleted_at.is_(None)),
+        "assessments": await count(models.NutritionalAssessment),
+        "formulations": await count(models.ProductFormulation, models.ProductFormulation.is_catalog.is_(False)),
+        "orders": await count(models.Order),
+        "ingredients": await count(models.Ingredient),
+        "ingredients_verified": await count(models.Ingredient, models.Ingredient.data_status == "verified"),
+        "safety_blocked": await count(models.NutritionalAssessment, models.NutritionalAssessment.safety_status == "blocked"),
+        "role": user.role,
+    }
+
+
 @router.get("/ingredients")
-async def list_admin_ingredients(db: AsyncSession = Depends(get_db)):
-    stmt = select(models.Ingredient).order_by(models.Ingredient.name)
-    ings = (await db.execute(stmt)).scalars().all()
-    return [
-        {
-            "id": str(i.id),
-            "name": i.name,
-            "category": i.category,
-            "diet_class": i.diet_class,
-            "allergens": i.allergens,
-            "cost_per_kg_inr": float(i.cost_per_kg_inr),
-            "data_status": i.data_status,
-        }
-        for i in ings
-    ]
+async def ingredients(_: models.User = Depends(staff), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(models.Ingredient).order_by(models.Ingredient.category, models.Ingredient.name))).scalars().all()
+    return [{"id": str(i.id), "name": i.name, "category": i.category, "diet_class": i.diet_class, "allergens": list(i.allergens or []),
+             "cost_per_kg_inr": num(i.cost_per_kg_inr), "availability": i.availability, "min_inclusion_pct": num(i.min_inclusion_pct),
+             "max_inclusion_pct": num(i.max_inclusion_pct), "data_status": i.data_status, "source_db": i.source_db} for i in rows]
 
 
-@router.post("/ingredients", status_code=status.HTTP_201_CREATED)
-async def create_ingredient(
-    payload: IngredientCreateUpdate,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    ing = models.Ingredient(
-        name=payload.name,
-        local_names=payload.local_names,
-        category=payload.category,
-        diet_class=payload.diet_class,
-        allergens=payload.allergens,
-        cost_per_kg_inr=payload.cost_per_kg_inr,
-        cost_as_of=date.today(),
-        availability=payload.availability,
-        min_inclusion_pct=payload.min_inclusion_pct,
-        max_inclusion_pct=payload.max_inclusion_pct,
-        data_status=payload.data_status,
-    )
-    db.add(ing)
-    await db.flush()
-
-    for nut_code, amount in payload.nutrients.items():
-        nut = models.IngredientNutrient(
-            ingredient_id=ing.id,
-            nutrient_code=nut_code,
-            amount_per_100g=amount,
-            unit="mg",
-            source="ICMR_NIN" if payload.data_status == "verified" else "PLACEHOLDER_DEMO",
-            verified_by=current_user.email if payload.data_status == "verified" else None,
-            verified_at=datetime.now(timezone.utc) if payload.data_status == "verified" else None,
-        )
-        db.add(nut)
-
+@router.patch("/ingredients/{ingredient_id}")
+async def update_ingredient(ingredient_id: uuid.UUID, payload: IngredientUpdate, user: models.User = Depends(staff), db: AsyncSession = Depends(get_db)):
+    ing = await db.get(models.Ingredient, ingredient_id)
+    if not ing:
+        raise NotFoundException("Ingredient", ingredient_id)
+    changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+    for k, v in changes.items():
+        setattr(ing, k, v)
+    ing.version = (ing.version or 1) + 1
+    await log_audit_event(db, user.id, "ingredient_update", "ingredients", str(ing.id), changes, commit=False)
     await db.commit()
-    return {"success": True, "id": str(ing.id), "message": "Ingredient registered."}
+    return {"id": str(ing.id), **changes}
 
 
-# 2. Statistics Verification
+@router.get("/orders")
+async def orders(_: models.User = Depends(admin_only), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(models.Order).order_by(desc(models.Order.created_at)).limit(200))).scalars().all()
+    return [{"id": str(o.id), "order_number": o.order_number, "status": o.status, "total": num(o.total), "created_at": iso(o.created_at),
+             "city": (o.shipping_address or {}).get("city")} for o in rows]
+
+
+@router.patch("/orders/{order_id}/status")
+async def update_order(order_id: uuid.UUID, payload: OrderStatusUpdate, user: models.User = Depends(admin_only), db: AsyncSession = Depends(get_db)):
+    o = await db.get(models.Order, order_id)
+    if not o:
+        raise NotFoundException("Order", order_id)
+    o.status = payload.status
+    db.add(models.OrderStatusEvent(order_id=o.id, status=payload.status, note=payload.note or "Updated by admin"))
+    await log_audit_event(db, user.id, "order_status", "orders", str(o.id), {"status": payload.status}, commit=False)
+    await db.commit()
+    return {"id": str(o.id), "status": o.status}
+
+
 @router.get("/statistics")
-async def list_admin_statistics(db: AsyncSession = Depends(get_db)):
-    stmt = select(models.Statistic)
-    stats = (await db.execute(stmt)).scalars().all()
-    return [
-        {
-            "id": str(s.id),
-            "metric_name": s.metric_name,
-            "value": float(s.value) if s.value is not None else None,
-            "unit": s.unit,
-            "population_group": s.population_group,
-            "survey_name": s.survey_name,
-            "survey_year": s.survey_year,
-            "status": s.status,
-        }
-        for s in stats
-    ]
+async def statistics(_: models.User = Depends(staff), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(models.Statistic).order_by(models.Statistic.metric_name))).scalars().all()
+    return [{"id": str(s.id), "metric_name": s.metric_name, "value": num(s.value), "unit": s.unit, "population_group": s.population_group,
+             "survey_name": s.survey_name, "survey_year": s.survey_year, "status": s.status} for s in rows]
 
 
-@router.patch("/statistics/{id}")
-async def verify_and_publish_statistic(
-    id: uuid.UUID,
-    payload: StatisticVerifyRequest,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(models.Statistic).where(models.Statistic.id == id)
-    stat = (await db.execute(stmt)).scalar_one_or_none()
-    if not stat:
-        raise NotFoundException("Statistic", id)
-
-    stat.value = payload.value
-    stat.status = payload.status
-
-    if payload.citation:
-        ref = models.ReferenceCatalog(citation=payload.citation, year=2024)
-        db.add(ref)
-        await db.flush()
-        stat.reference_id = ref.id
-
+@router.patch("/statistics/{stat_id}")
+async def update_statistic(stat_id: uuid.UUID, payload: StatisticUpdate, user: models.User = Depends(admin_only), db: AsyncSession = Depends(get_db)):
+    s = await db.get(models.Statistic, stat_id)
+    if not s:
+        raise NotFoundException("Statistic", stat_id)
+    s.value, s.status = payload.value, payload.status
+    await log_audit_event(db, user.id, "statistic_update", "statistics", str(s.id), payload.model_dump(), commit=False)
     await db.commit()
-
-    await log_audit_event(
-        db,
-        current_user.id,
-        action="statistic_verified",
-        resource_type="statistics",
-        resource_id=str(stat.id),
-        details={"metric": stat.metric_name, "value": payload.value},
-    )
-
-    return {"success": True, "message": "Statistic verified and published to public homepage."}
+    return {"id": str(s.id), "value": payload.value, "status": payload.status}
 
 
-# 3. Order Lifecycle Advancement
-@router.patch("/orders/{id}/status")
-async def advance_order_status(
-    id: uuid.UUID,
-    payload: OrderStatusUpdateRequest,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(models.Order).where(models.Order.id == id)
-    order = (await db.execute(stmt)).scalar_one_or_none()
-    if not order:
-        raise NotFoundException("Order", id)
-
-    order.status = payload.status
-    event = models.OrderStatusEvent(
-        order_id=order.id,
-        status=payload.status,
-        note=payload.note or f"Order advanced to {payload.status} by admin {current_user.email}.",
-    )
-    db.add(event)
-    await db.commit()
-
-    return {"success": True, "message": f"Order status updated to {payload.status}."}
-
-
-# 4. Audit Trail
 @router.get("/audit-logs")
-async def list_audit_logs(
-    limit: int = 50,
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(models.AuditLog).order_by(desc(models.AuditLog.created_at)).limit(limit)
-    logs = (await db.execute(stmt)).scalars().all()
-    return [
-        {
-            "id": str(l.id),
-            "user_id": str(l.user_id) if l.user_id else None,
-            "action": l.action,
-            "resource_type": l.resource_type,
-            "resource_id": l.resource_id,
-            "details": l.details,
-            "ip_address": l.ip_address,
-            "created_at": l.created_at,
-        }
-        for l in logs
-    ]
-
+async def audit_logs(_: models.User = Depends(admin_only), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(models.AuditLog).order_by(desc(models.AuditLog.created_at)).limit(200))).scalars().all()
+    return [{"id": str(r.id), "user_id": str(r.user_id) if r.user_id else None, "action": r.action, "resource_type": r.resource_type,
+             "resource_id": r.resource_id, "details": r.details, "ip_address": r.ip_address, "at": iso(r.created_at)} for r in rows]

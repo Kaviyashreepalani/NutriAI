@@ -1,5 +1,5 @@
 from datetime import date
-from sqlalchemy import Boolean, Column, Date, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from app.db.session import Base
@@ -12,6 +12,8 @@ class User(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     auth_uid = Column(String(128), unique=True, nullable=False, index=True)
     auth_provider = Column(String(32), default="supabase", nullable=False)
     email = Column(String(255), unique=True, nullable=False, index=True)
+    password_hash = Column(String(255), nullable=True)
+    last_login_at = Column(DateTime(timezone=True), nullable=True)
     email_verified = Column(Boolean, default=False, nullable=False)
     role = Column(
         Enum("user", "admin", "nutritionist", name="user_role_enum"),

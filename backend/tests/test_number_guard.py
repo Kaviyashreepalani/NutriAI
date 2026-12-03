@@ -1,36 +1,29 @@
-import pytest
+from app.services.llm.assistant import triage
 from app.services.llm.number_guard import NumberGuard
 
-
-def test_number_guard_accepts_valid_json_numbers():
-    context_json = {
-        "iron_mg": 4.5,
-        "vit_c_mg": 25.0,
-        "cost_inr": 22.50,
-        "serving_size_g": 35,
-    }
-
-    # Answer only includes numbers from context JSON
-    valid_answer = (
-        "This product is optimized with 4.5 mg of iron per 35 g serving, "
-        "paired with 25 mg of vitamin C at a cost of 22.50."
-    )
-    is_valid, hallucinations = NumberGuard.audit_llm_response(valid_answer, context_json)
-    assert is_valid is True
-    assert len(hallucinations) == 0
+FACTS = {"iron_mg": 4.6, "vitamin_c_mg": 29.0, "cost_per_serving_inr": 11.5, "avoid_tea_coffee_hours_before_after": 1}
 
 
-def test_number_guard_rejects_hallucinated_numbers():
-    context_json = {
-        "iron_mg": 4.5,
-        "cost_inr": 22.50,
-    }
+def test_allows_source_numbers():
+    ok, _ = NumberGuard.audit_llm_response("It gives 4.6 mg iron and 29 mg vitamin C for about Rs 11.5. Wait 1 hour after tea.", FACTS)
+    assert ok
 
-    # Answer includes hallucinated dosage or nutrient amount (e.g., 99.9, 1500)
-    hallucinated_answer = (
-        "Take this bar containing 99.9 mg iron to increase your levels by 1500 percent."
-    )
-    is_valid, hallucinations = NumberGuard.audit_llm_response(hallucinated_answer, context_json)
-    assert is_valid is False
-    assert "99.9" in hallucinations or "1500" in hallucinations
 
+def test_rejects_invented_numbers_including_small_ones():
+    ok, bad = NumberGuard.audit_llm_response("Eat 3 bars a day for 8 mg iron.", FACTS)
+    assert not ok and "3" in bad and "8" in bad
+
+
+def test_rejects_word_doses_and_dosing():
+    assert not NumberGuard.audit_llm_response("Take two tablets daily.", FACTS)[0]
+    assert not NumberGuard.audit_llm_response("You should take iron supplements with it.", FACTS)[0]
+
+
+def test_list_markers_allowed():
+    assert NumberGuard.audit_llm_response("1. Iron 4.6 mg\n2. Vitamin C 29 mg", FACTS)[0]
+
+
+def test_triage():
+    assert triage("I have chest pain and feel faint") == "emergency"
+    assert triage("how many tablets of iron should I take") == "dose"
+    assert triage("which foods have iron") is None

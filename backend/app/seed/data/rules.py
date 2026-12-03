@@ -122,7 +122,7 @@ PRODUCT_CATEGORIES_SEED = [
             "ml": "കൊക്കോയും നെല്ലിക്കയും ചേർത്ത ഉന്മേഷദായകമായ പോഷക പാനീയം.",
         },
         "format_template": {
-            "serving_size_g": 25.0,
+            "serving_size_g": 30.0,
             "binder_min_pct": 0.0,
             "allowed_ingredient_categories": ["pulse_legume", "oilseed_nut", "fruit_veggie", "sweetener_spice", "dairy"],
             "storage_instructions": "Store in moisture-free pouch. Protect from heat.",
@@ -148,7 +148,7 @@ PRODUCT_CATEGORIES_SEED = [
         "format_template": {
             "serving_size_g": 35.0,
             "binder_min_pct": 25.0,
-            "allowed_ingredient_categories": ["oilseed_nut", "sweetener_spice", "cereal_millet"],
+            "allowed_ingredient_categories": ["oilseed_nut", "sweetener_spice", "cereal_millet", "fruit_veggie"],
             "storage_instructions": "Store in a cool dry container. Protect from humidity.",
             "preparation_instructions": "Ready to eat. Crisp iron-dense snack.",
         },

@@ -39,6 +39,13 @@ class ProductFormulation(Base, UUIDMixin, TimestampMixin):
     )
     preparation_instructions = Column(JSONB, default=dict, nullable=False)
     storage_instructions = Column(JSONB, default=dict, nullable=False)
+    # Added in migration 003
+    owner_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    is_catalog = Column(Boolean, default=False, nullable=False, index=True)
+    product_name = Column(JSONB, default=dict, nullable=False)
+    strategy = Column(String(32), nullable=True)
+    bioavailability = Column(JSONB, default=dict, nullable=False)
+    validation_report = Column(JSONB, default=dict, nullable=False)
 
     category = relationship("ProductCategory", back_populates="formulations")
     ingredients = relationship("FormulationIngredient", back_populates="formulation", cascade="all, delete-orphan")

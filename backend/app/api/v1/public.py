@@ -1,127 +1,69 @@
-from typing import Any, Dict, List
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.config import settings
-from app.core.errors import NotFoundException
-from app.db.session import get_db
-import app.db.models as models
 
-router = APIRouter()
+import app.db.models as models
+from app.api.deps import client_ip
+from app.core.errors import NotFoundException
+from app.core.security import auth_rate_limiter
+from app.db.session import check_database, get_db
+from app.services.llm import client
+
+router = APIRouter(tags=["public"])
+
+
+class ContactRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    subject: str = Field(min_length=2, max_length=200)
+    message: str = Field(min_length=10, max_length=4000)
 
 
 @router.get("/health")
-async def health_check():
-    return {
-        "status": "healthy",
-        "service": "NutriAI Backend",
-        "environment": settings.APP_ENV,
-        "platform": settings.DATA_PLATFORM,
-        "auth_provider": settings.AUTH_PROVIDER,
-        "storage_provider": settings.STORAGE_PROVIDER,
-    }
+async def health():
+    return {"status": "ok", "database": await check_database(), "ai_provider": client.provider_name()}
 
 
 @router.get("/public/statistics")
-async def get_public_statistics(db: AsyncSession = Depends(get_db)):
-    """Returns only VERIFIED statistics for the public homepage.
-
-    Unverified items display as pending verification.
-    """
-    stmt = select(models.Statistic).where(models.Statistic.status == "verified")
-    res = await db.execute(stmt)
-    stats = res.scalars().all()
-
-    items = []
-    for s in stats:
-        items.append({
-            "id": str(s.id),
-            "metric_name": s.metric_name,
-            "value": float(s.value) if s.value is not None else None,
-            "unit": s.unit,
-            "population_group": s.population_group,
-            "survey_name": s.survey_name,
-            "survey_year": s.survey_year,
-            "definition": s.definition,
-            "status": s.status,
-        })
-
-    # Also check if any pending statistics exist
-    pending_stmt = select(models.Statistic).where(models.Statistic.status == "pending")
-    pending_res = await db.execute(pending_stmt)
-    pending_count = len(pending_res.scalars().all())
-
-    return {
-        "verified_statistics": items,
-        "pending_verification_count": pending_count,
-        "disclaimer": "All displayed metrics are cited from published national surveys (NFHS-5, ICMR-NIN).",
-    }
+async def statistics(db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(models.Statistic, models.ReferenceCatalog)
+                             .outerjoin(models.ReferenceCatalog, models.Statistic.reference_id == models.ReferenceCatalog.id)
+                             .where(models.Statistic.status == "verified"))).all()
+    return [{"id": str(s.id), "metric_name": s.metric_name, "value": float(s.value) if s.value is not None else None, "unit": s.unit,
+             "population_group": s.population_group, "survey_name": s.survey_name, "survey_year": s.survey_year,
+             "definition": s.definition, "citation": r.citation if r else None} for s, r in rows]
 
 
-@router.get("/public/products/categories")
-async def get_product_categories(db: AsyncSession = Depends(get_db)):
-    stmt = select(models.ProductCategory)
-    res = await db.execute(stmt)
-    cats = res.scalars().all()
-    return [
-        {
-            "id": str(c.id),
-            "slug": c.slug,
-            "name": c.name,
-            "description": c.description,
-            "format_template": c.format_template,
-            "badge": "Prototype concept – not validated",
-        }
-        for c in cats
-    ]
+@router.get("/public/formats")
+async def formats(db: AsyncSession = Depends(get_db)):
+    cats = (await db.execute(select(models.ProductCategory).order_by(models.ProductCategory.slug))).scalars().all()
+    return [{"slug": c.slug, "name": c.name, "description": c.description,
+             "serving_size_g": (c.format_template or {}).get("serving_size_g"),
+             "preparation": (c.format_template or {}).get("preparation_instructions"),
+             "storage": (c.format_template or {}).get("storage_instructions")} for c in cats]
 
 
-@router.post("/public/contact")
-async def submit_contact_form(data: Dict[str, Any], db: AsyncSession = Depends(get_db)):
-    msg = models.ContactMessage(
-        name=data.get("name", "Anonymous"),
-        email=data.get("email", ""),
-        subject=data.get("subject", "General Inquiry"),
-        message=data.get("message", ""),
-    )
-    db.add(msg)
+@router.post("/public/contact", status_code=201)
+async def contact(payload: ContactRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    auth_rate_limiter.check(f"contact:{client_ip(request)}")
+    db.add(models.ContactMessage(name=payload.name, email=payload.email, subject=payload.subject, message=payload.message))
     await db.commit()
-    return {"success": True, "message": "Inquiry recorded successfully. Our team will review it."}
+    return {"success": True}
 
 
-@router.get("/education")
-async def list_educational_modules(db: AsyncSession = Depends(get_db)):
-    stmt = select(models.EducationalContent).where(models.EducationalContent.status == "published")
-    res = await db.execute(stmt)
-    modules = res.scalars().all()
-    return [
-        {
-            "id": str(m.id),
-            "slug": m.slug,
-            "title": m.title,
-            "category": m.category,
-            "translation_review_status": m.translation_review_status,
-        }
-        for m in modules
-    ]
+@router.get("/learn")
+async def learn_list(db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(models.EducationalContent).where(models.EducationalContent.status != "draft")
+                             .order_by(models.EducationalContent.created_at))).scalars().all()
+    return [{"slug": r.slug, "title": r.title, "category": r.category,
+             "excerpt": {k: (v or "").split("\n\n")[0][:220] for k, v in (r.body or {}).items()}} for r in rows]
 
 
-@router.get("/education/{slug}")
-async def get_educational_module(slug: str, db: AsyncSession = Depends(get_db)):
-    stmt = select(models.EducationalContent).where(models.EducationalContent.slug == slug)
-    res = await db.execute(stmt)
-    module = res.scalar_one_or_none()
-    if not module:
-        raise NotFoundException("Educational Content", slug)
-
-    return {
-        "id": str(module.id),
-        "slug": module.slug,
-        "title": module.title,
-        "category": module.category,
-        "body": module.body,
-        "status": module.status,
-        "translation_review_status": module.translation_review_status,
-        "references": module.references_list,
-    }
-
+@router.get("/learn/{slug}")
+async def learn_detail(slug: str, db: AsyncSession = Depends(get_db)):
+    r = (await db.execute(select(models.EducationalContent).where(models.EducationalContent.slug == slug))).scalar_one_or_none()
+    if not r:
+        raise NotFoundException("Article", slug)
+    return {"slug": r.slug, "title": r.title, "category": r.category, "body": r.body, "status": r.status,
+            "translation_review_status": r.translation_review_status, "references": r.references_list}

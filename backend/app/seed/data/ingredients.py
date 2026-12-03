@@ -3,7 +3,6 @@
 Honesty Policy:
 Every nutrient is tagged source='PLACEHOLDER_DEMO' and data_status='draft' until verified against IFCT 2017.
 """
-from datetime import date
 
 INGREDIENTS_SEED = [
     # 1. Millets & Cereals
@@ -331,7 +330,7 @@ INGREDIENTS_SEED = [
         "availability": "high",
         "processing_notes": "Key ascorbic acid absorption booster.",
         "min_inclusion_pct": 1.0,
-        "max_inclusion_pct": 8.0,
+        "max_inclusion_pct": 12.0,
         "nutrients": {
             "energy": 287.0, "protein": 3.2, "iron": 1.2, "calcium": 50.0,
             "vit_c": 450.0, "folate": 10.0, "fat": 0.5, "added_sugar": 0.0,
@@ -512,3 +511,32 @@ INGREDIENTS_SEED = [
     },
 ]
 
+
+
+# ---------------------------------------------------------------------------------------------
+# Enrichment (Dec 2026): saturated fat and vitamin B12 were missing from the draft profiles.
+# Saturated fat = total fat x typical saturated-fat fraction for the food type (IFCT 2017 / USDA SR
+# fatty-acid profiles). B12 is only present in dairy among these ingredients (USDA SR 01091, nonfat dry milk).
+# Tagged as estimates; replace with IFCT 2017 fatty-acid table values when verified.
+# ---------------------------------------------------------------------------------------------
+SAT_FAT_FRACTION_BY_KEYWORD = [
+    ("sesame", 0.14), ("flax", 0.09), ("pumpkin", 0.19), ("garden cress", 0.10), ("peanut", 0.14),
+    ("almond", 0.08), ("cocoa", 0.59), ("milk powder", 0.65), ("oats", 0.18), ("millet", 0.20),
+    ("sorghum", 0.15), ("gram", 0.15), ("moong", 0.30), ("soybean", 0.15), ("moringa", 0.20),
+    ("amaranth", 0.20), ("cardamom", 0.10), ("ginger", 0.25), ("cinnamon", 0.30),
+]
+B12_UG_PER_100G = {"Skimmed Milk Powder": 4.0}
+
+
+def _enrich(items):
+    for item in items:
+        n = item["nutrients"]
+        name = item["name"].lower()
+        if "sat_fat" not in n:
+            frac = next((f for k, f in SAT_FAT_FRACTION_BY_KEYWORD if k in name), 0.20)
+            n["sat_fat"] = round(float(n.get("fat", 0.0)) * frac, 2)
+        n.setdefault("b12", B12_UG_PER_100G.get(item["name"], 0.0))
+    return items
+
+
+INGREDIENTS_SEED = _enrich(INGREDIENTS_SEED)

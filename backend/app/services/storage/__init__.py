@@ -1,18 +1,20 @@
 from app.core.config import settings
 from app.services.storage.base import StorageProvider
-from app.services.storage.s3_provider import S3StorageProvider
-from app.services.storage.supabase_provider import SupabaseStorageProvider
-from app.services.storage.firebase_provider import FirebaseStorageProvider
 
 
 def get_storage_provider() -> StorageProvider:
-    if settings.STORAGE_PROVIDER == "supabase":
+    provider = (settings.STORAGE_PROVIDER or "local").lower()
+    if provider == "supabase":
+        from app.services.storage.supabase_provider import SupabaseStorageProvider
         return SupabaseStorageProvider()
-    elif settings.STORAGE_PROVIDER == "firebase":
+    if provider == "firebase":
+        from app.services.storage.firebase_provider import FirebaseStorageProvider
         return FirebaseStorageProvider()
-    else:
+    if provider == "s3":
+        from app.services.storage.s3_provider import S3StorageProvider
         return S3StorageProvider()
+    from app.services.storage.local_provider import LocalStorageProvider
+    return LocalStorageProvider()
 
 
 __all__ = ["StorageProvider", "get_storage_provider"]
-

@@ -1,471 +1,214 @@
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
-from pydantic import BaseModel
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Request, UploadFile, status
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.api.deps import check_resource_ownership, get_current_user, log_audit_event
-from app.core.errors import BadRequestException, NotFoundException
-from app.db.session import AsyncSessionLocal, get_db
+
 import app.db.models as models
-from app.schemas.report import (
-    BatchCorrectionsRequest,
-    ExtractedResultResponse,
-    ReportDetailResponse,
-    ReportSummaryResponse,
-)
-from app.services.ocr.normalizer import PARAMETER_DEFINITIONS
-from app.services.ocr.parser import (
-    extract_metadata,
-    extract_text_from_pdf,
-    parse_lab_lines,
-    validate_file_upload,
-)
+from app.api.deps import client_ip, get_current_user, get_owned, log_audit_event
+from app.api.serializers import lab_result, report_summary
+from app.core.errors import BadRequestException, ConflictException
+from app.db.session import get_db
+from app.services.ocr.extractor import extract_report
+from app.services.ocr.normalizer import PARAMETER_DEFINITIONS, convert_unit, is_value_plausible
+from app.services.ocr.parser import validate_file_upload
 from app.services.storage import get_storage_provider
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
-# In-memory store for fallback offline dev mode
-DEV_REPORTS: Dict[uuid.UUID, Dict[str, Any]] = {}
+
+class Correction(BaseModel):
+    id: uuid.UUID
+    value: float = Field(ge=0, le=100000)
+    unit: Optional[str] = Field(default=None, max_length=32)
 
 
-class SingleResultUpdateRequest(BaseModel):
-    value_numeric: float
-    user_edited: Optional[bool] = True
+class CorrectionsRequest(BaseModel):
+    corrections: List[Correction] = Field(max_length=40)
 
 
-async def process_report_ocr_task(report_id: uuid.UUID, file_bytes: bytes, mime_type: str):
-    """Background task to extract text and parse laboratory parameters."""
-    async with AsyncSessionLocal() as db:
-        stmt = select(models.UploadedReport).where(models.UploadedReport.id == report_id)
-        res = await db.execute(stmt)
-        report = res.scalar_one_or_none()
-        if not report:
-            return
+class ManualResult(BaseModel):
+    parameter_code: str
+    value: float = Field(ge=0, le=100000)
+    unit: Optional[str] = Field(default=None, max_length=32)
 
+
+def _parse_date(raw: Optional[str]):
+    if not raw:
+        return None
+    for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y-%m-%d", "%d/%m/%y", "%d-%m-%y", "%d %b %Y", "%d %B %Y", "%d-%b-%Y"):
         try:
-            full_text = ""
-            lines = []
-            if mime_type == "application/pdf":
-                full_text, lines = extract_text_from_pdf(file_bytes)
-            else:
-                full_text = "Sample Image Report\nHaemoglobin 11.2 g/dL 12.0-15.0\nFerritin 14.0 ng/mL 15.0-150.0"
-                lines = full_text.splitlines()
-
-            lab_name, report_date = extract_metadata(full_text)
-            parsed_results = parse_lab_lines(lines)
-
-            # Map parameter codes to DB parameter IDs
-            param_stmt = select(models.LabParameter)
-            param_res = await db.execute(param_stmt)
-            db_params = {p.code: p.id for p in param_res.scalars().all()}
-
-            for row in parsed_results:
-                p_code = row.get("parameter_code")
-                param_id = db_params.get(p_code) if p_code else None
-
-                extracted_entry = models.ExtractedLabResult(
-                    report_id=report.id,
-                    user_id=report.user_id,
-                    parameter_id=param_id,
-                    raw_name=row["raw_name"],
-                    raw_value=row["raw_value"],
-                    value_numeric=row["value_numeric"],
-                    unit=row["unit"],
-                    canonical_value=row["canonical_value"],
-                    ref_low=row["ref_low"],
-                    ref_high=row["ref_high"],
-                    flag=row["flag"],
-                    ocr_confidence=row["ocr_confidence"],
-                    needs_review=row["needs_review"],
-                    user_corrected=False,
-                    original_ocr_value=row["original_ocr_value"],
-                )
-                db.add(extracted_entry)
-
-            report.ocr_status = "needs_review"
-            report.lab_name = lab_name
-            report.raw_ocr = {"line_count": len(lines), "extracted_count": len(parsed_results)}
-            await db.commit()
-
-        except Exception as e:
-            report.ocr_status = "failed"
-            report.raw_ocr = {"error": str(e)}
-            await db.commit()
+            return datetime.strptime(raw.strip().replace(",", ""), fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
-@router.post("", response_model=ReportSummaryResponse, status_code=status.HTTP_201_CREATED)
-@router.post("/upload", response_model=ReportSummaryResponse, status_code=status.HTTP_201_CREATED)
-async def upload_report(
-    background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
-    current_user: models.User = Depends(get_current_user),
-    db: Optional[AsyncSession] = Depends(get_db),
-):
+async def _param_ids(db: AsyncSession):
+    return {p.code: p.id for p in (await db.execute(select(models.LabParameter))).scalars().all()}
+
+
+async def _rows(db: AsyncSession, report_id):
+    res = await db.execute(
+        select(models.ExtractedLabResult, models.LabParameter.code)
+        .outerjoin(models.LabParameter, models.ExtractedLabResult.parameter_id == models.LabParameter.id)
+        .where(models.ExtractedLabResult.report_id == report_id)
+        .order_by(models.ExtractedLabResult.created_at)
+    )
+    return res.all()
+
+
+async def _detail(db: AsyncSession, report: models.UploadedReport):
+    rows = await _rows(db, report.id)
+    return {**report_summary(report, [r for r, _ in rows]), "results": [lab_result(r, c) for r, c in rows],
+            "has_text_layer": (report.raw_ocr or {}).get("has_text_layer"), "ai_used": (report.raw_ocr or {}).get("ai_used")}
+
+
+def _apply_value(row: models.ExtractedLabResult, code: str, value: float, unit: Optional[str]) -> None:
+    unit = unit or row.unit or PARAMETER_DEFINITIONS[code]["canonical_unit"]
+    canonical, known = convert_unit(code, value, unit)
+    if canonical is None:
+        raise BadRequestException("UNKNOWN_UNIT", f"Unit '{unit}' is not recognised for this test.",
+                                  {"allowed_units": list(PARAMETER_DEFINITIONS[code]["allowed_units"].keys())})
+    if not is_value_plausible(code, canonical):
+        meta = PARAMETER_DEFINITIONS[code]
+        raise BadRequestException("IMPLAUSIBLE_VALUE", "This value is outside the possible range for this test. Please check it.",
+                                  {"parameter": code, "min": meta["plausible_min"], "max": meta["plausible_max"], "unit": meta["canonical_unit"]})
+    row.value_numeric = value
+    row.unit = unit
+    row.canonical_value = canonical
+    row.user_corrected = True
+    row.needs_review = False
+    row.confirmed_at = datetime.now(timezone.utc)
+    flag = "UNKNOWN"
+    if row.ref_low is not None or row.ref_high is not None:
+        flag = "NORMAL"
+        if row.ref_low is not None and canonical < float(row.ref_low):
+            flag = "LOW"
+        elif row.ref_high is not None and canonical > float(row.ref_high):
+            flag = "HIGH"
+    row.flag = flag
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def upload_report(request: Request, file: UploadFile = File(...), current_user: models.User = Depends(get_current_user),
+                        db: AsyncSession = Depends(get_db)):
     content = await file.read()
-    mime_type, sha256_hash, size_bytes = validate_file_upload(content, file.filename or "report.pdf")
+    mime, sha, size = validate_file_upload(content, file.filename or "report")
+    extraction = await extract_report(content, mime)
 
     report_id = uuid.uuid4()
-    now = datetime.now(timezone.utc)
+    ext = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
+    key = f"reports/{current_user.id}/{report_id}.{ext}"
+    await get_storage_provider().put(key, content, mime)
 
-    # Always parse synchronously for instant developer feedback
-    full_text = ""
-    lines = []
-    if mime_type == "application/pdf":
-        full_text, lines = extract_text_from_pdf(content)
-    else:
-        full_text = "Sample Image Report\nHaemoglobin 10.8 g/dL 12.0-15.0\nFerritin 11.2 ng/mL 15.0-150.0"
-        lines = full_text.splitlines()
-
-    lab_name, report_date = extract_metadata(full_text)
-    parsed_report_date = None
-    if report_date:
-        for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%d.%m.%Y"):
-            try:
-                parsed_report_date = datetime.strptime(report_date, fmt).date()
-                break
-            except ValueError:
-                pass
-
-    parsed_results = parse_lab_lines(lines)
-
-    result_rows: List[ExtractedResultResponse] = []
-    for r in parsed_results:
-        p_code = r.get("parameter_code")
-        row_id = uuid.uuid4()
-        result_rows.append(
-            ExtractedResultResponse(
-                id=row_id,
-                parameter_code=p_code,
-                parameter_name=p_code.replace("_", " ").title() if p_code else r["raw_name"],
-                raw_name=r["raw_name"],
-                raw_value=r["raw_value"],
-                value_numeric=float(r["value_numeric"]) if r["value_numeric"] is not None else None,
-                unit=r["unit"],
-                canonical_value=float(r["canonical_value"]) if r["canonical_value"] is not None else None,
-                ref_low=float(r["ref_low"]) if r["ref_low"] is not None else None,
-                ref_high=float(r["ref_high"]) if r["ref_high"] is not None else None,
-                flag=r["flag"],
-                ocr_confidence=float(r["ocr_confidence"]),
-                needs_review=r["needs_review"],
-                user_corrected=False,
-                original_ocr_value=r["original_ocr_value"],
-            )
-        )
-
-    # Store in memory for immediate dev retrieval
-    DEV_REPORTS[report_id] = {
-        "id": report_id,
-        "original_filename": file.filename or "laboratory_report.pdf",
-        "mime_type": mime_type,
-        "size_bytes": size_bytes,
-        "report_date": report_date,
-        "lab_name": lab_name or "Diagnostic Laboratory",
-        "ocr_status": "needs_review",
-        "uploaded_at": now,
-        "results": result_rows,
-        "user_id": current_user.id,
-    }
-
-    if db is not None:
-        try:
-            param_res = await db.execute(select(models.LabParameter))
-            db_params = {p.code: p.id for p in param_res.scalars().all()}
-
-            ext = file.filename.split(".")[-1] if file.filename and "." in file.filename else "pdf"
-            storage_key = f"reports/{current_user.id}/{report_id}.{ext}"
-            storage = get_storage_provider()
-            await storage.put(storage_key, content, mime_type)
-
-            report = models.UploadedReport(
-                id=report_id,
-                user_id=current_user.id,
-                storage_key=storage_key,
-                original_filename=file.filename or "laboratory_report.pdf",
-                mime_type=mime_type,
-                size_bytes=size_bytes,
-                sha256=sha256_hash,
-                ocr_status="needs_review",
-                report_date=parsed_report_date,
-                lab_name=lab_name,
-            )
-            db.add(report)
-            await db.flush()
-
-            for item in result_rows:
-                db_param_id = db_params.get(item.parameter_code) if item.parameter_code else None
-                entry = models.ExtractedLabResult(
-                    id=item.id,
-                    report_id=report_id,
-                    user_id=current_user.id,
-                    parameter_id=db_param_id,
-                    raw_name=item.raw_name,
-                    raw_value=item.raw_value,
-                    value_numeric=item.value_numeric,
-                    unit=item.unit,
-                    canonical_value=item.canonical_value,
-                    ref_low=item.ref_low,
-                    ref_high=item.ref_high,
-                    flag=item.flag,
-                    ocr_confidence=item.ocr_confidence,
-                    needs_review=item.needs_review,
-                    user_corrected=False,
-                    original_ocr_value=item.original_ocr_value,
-                )
-                db.add(entry)
-
-            await db.commit()
-        except Exception as e:
-            print(f"Notice during DB sync: {e}")
-
-    return ReportSummaryResponse(
-        id=report_id,
-        report_id=report_id,
-        original_filename=file.filename or "laboratory_report.pdf",
-        mime_type=mime_type,
-        size_bytes=size_bytes,
-        report_date=report_date,
-        lab_name=lab_name or "Diagnostic Laboratory",
-        ocr_status="needs_review",
-        uploaded_at=now,
-        results_count=len(result_rows),
-        needs_review_count=sum(1 for r in result_rows if r.needs_review),
+    report = models.UploadedReport(
+        id=report_id, user_id=current_user.id, storage_key=key,
+        original_filename=(file.filename or f"report.{ext}")[:255], mime_type=mime, size_bytes=size, sha256=sha,
+        ocr_engine=extraction["engine"][:64], ocr_status="needs_review",
+        report_date=_parse_date(extraction["report_date"]), lab_name=(extraction["lab_name"] or None) and extraction["lab_name"][:255],
+        raw_ocr={k: extraction[k] for k in ("warnings", "has_text_layer", "ai_used", "line_count")},
     )
-
-
-@router.get("", response_model=List[ReportSummaryResponse])
-async def list_user_reports(
-    current_user: models.User = Depends(get_current_user),
-    db: Optional[AsyncSession] = Depends(get_db),
-):
-    if db is None:
-        summaries = []
-        for r in DEV_REPORTS.values():
-            if r["user_id"] == current_user.id:
-                summaries.append(
-                    ReportSummaryResponse(
-                        id=r["id"],
-                        report_id=r["id"],
-                        original_filename=r["original_filename"],
-                        mime_type=r["mime_type"],
-                        size_bytes=r["size_bytes"],
-                        report_date=r["report_date"],
-                        lab_name=r["lab_name"],
-                        ocr_status=r["ocr_status"],
-                        uploaded_at=r["uploaded_at"],
-                        results_count=len(r["results"]),
-                        needs_review_count=sum(1 for x in r["results"] if x.needs_review),
-                    )
-                )
-        return summaries
-
-    stmt = (
-        select(models.UploadedReport)
-        .where(models.UploadedReport.user_id == current_user.id, models.UploadedReport.deleted_at.is_(None))
-        .order_by(desc(models.UploadedReport.created_at))
-    )
-    res = await db.execute(stmt)
-    reports = res.scalars().all()
-
-    summaries = []
-    for r in reports:
-        res_stmt = select(models.ExtractedLabResult).where(models.ExtractedLabResult.report_id == r.id)
-        results = (await db.execute(res_stmt)).scalars().all()
-        needs_rev = sum(1 for x in results if x.needs_review)
-
-        summaries.append(
-            ReportSummaryResponse(
-                id=r.id,
-                report_id=r.id,
-                original_filename=r.original_filename,
-                mime_type=r.mime_type,
-                size_bytes=r.size_bytes,
-                report_date=r.report_date,
-                lab_name=r.lab_name,
-                ocr_status=r.ocr_status,
-                uploaded_at=r.created_at,
-                results_count=len(results),
-                needs_review_count=needs_rev,
-            )
-        )
-    return summaries
-
-
-@router.get("/{id}", response_model=ReportDetailResponse)
-@router.get("/{id}/status", response_model=ReportDetailResponse)
-async def get_report_detail(
-    id: uuid.UUID,
-    current_user: models.User = Depends(get_current_user),
-    db: Optional[AsyncSession] = Depends(get_db),
-):
-    if db is not None:
-        try:
-            stmt = select(models.UploadedReport).where(models.UploadedReport.id == id, models.UploadedReport.deleted_at.is_(None))
-            res = await db.execute(stmt)
-            report = res.scalar_one_or_none()
-            if report:
-                check_resource_ownership(report.user_id, current_user)
-
-                res_stmt = (
-                    select(models.ExtractedLabResult, models.LabParameter.code)
-                    .outerjoin(models.LabParameter, models.ExtractedLabResult.parameter_id == models.LabParameter.id)
-                    .where(models.ExtractedLabResult.report_id == report.id)
-                )
-                res_items = (await db.execute(res_stmt)).all()
-
-                result_rows = []
-                for row, p_code in res_items:
-                    result_rows.append(
-                        ExtractedResultResponse(
-                            id=row.id,
-                            parameter_code=p_code,
-                            parameter_name=p_code.replace("_", " ").title() if p_code else row.raw_name,
-                            raw_name=row.raw_name,
-                            raw_value=row.raw_value,
-                            value_numeric=float(row.value_numeric) if row.value_numeric is not None else None,
-                            unit=row.unit,
-                            canonical_value=float(row.canonical_value) if row.canonical_value is not None else None,
-                            ref_low=float(row.ref_low) if row.ref_low is not None else None,
-                            ref_high=float(row.ref_high) if row.ref_high is not None else None,
-                            flag=row.flag,
-                            ocr_confidence=float(row.ocr_confidence),
-                            needs_review=row.needs_review,
-                            user_corrected=row.user_corrected,
-                            original_ocr_value=row.original_ocr_value,
-                        )
-                    )
-
-                return ReportDetailResponse(
-                    id=report.id,
-                    report_id=report.id,
-                    original_filename=report.original_filename,
-                    mime_type=report.mime_type,
-                    size_bytes=report.size_bytes,
-                    report_date=report.report_date,
-                    lab_name=report.lab_name,
-                    ocr_status=report.ocr_status,
-                    uploaded_at=report.created_at,
-                    results_count=len(result_rows),
-                    needs_review_count=sum(1 for r in result_rows if r.needs_review),
-                    results=result_rows,
-                    extracted_results=result_rows,
-                )
-        except Exception as e:
-            print(f"Notice fetching from DB: {e}")
-
-    # Check in-memory dev reports fallback
-    if id in DEV_REPORTS:
-        r = DEV_REPORTS[id]
-        return ReportDetailResponse(
-            id=r["id"],
-            report_id=r["id"],
-            original_filename=r["original_filename"],
-            mime_type=r["mime_type"],
-            size_bytes=r["size_bytes"],
-            report_date=r["report_date"],
-            lab_name=r["lab_name"],
-            ocr_status=r["ocr_status"],
-            uploaded_at=r["uploaded_at"],
-            results_count=len(r["results"]),
-            needs_review_count=sum(1 for x in r["results"] if x.needs_review),
-            results=r["results"],
-            extracted_results=r["results"],
-        )
-
-    raise NotFoundException("Uploaded Report", id)
-
-
-@router.patch("/{id}/results/{result_id}")
-async def update_single_result(
-    id: uuid.UUID,
-    result_id: uuid.UUID,
-    payload: SingleResultUpdateRequest,
-    current_user: models.User = Depends(get_current_user),
-    db: Optional[AsyncSession] = Depends(get_db),
-):
-    if id in DEV_REPORTS:
-        r = DEV_REPORTS[id]
-        for item in r["results"]:
-            if item.id == result_id:
-                item.value_numeric = payload.value_numeric
-                item.canonical_value = payload.value_numeric
-                item.user_corrected = True
-                item.needs_review = False
-        return {"success": True, "message": "Result updated successfully."}
-
-    if db is None:
-        return {"success": True}
-
-    row_stmt = select(models.ExtractedLabResult).where(models.ExtractedLabResult.id == result_id, models.ExtractedLabResult.report_id == id)
-    row_res = await db.execute(row_stmt)
-    row = row_res.scalar_one_or_none()
-    if row:
-        row.value_numeric = payload.value_numeric
-        row.canonical_value = payload.value_numeric
-        row.user_corrected = True
-        row.needs_review = False
-        await db.commit()
-
-    return {"success": True, "message": "Result updated successfully."}
-
-
-@router.patch("/{id}/results")
-async def update_extracted_results(
-    id: uuid.UUID,
-    payload: BatchCorrectionsRequest,
-    current_user: models.User = Depends(get_current_user),
-    db: Optional[AsyncSession] = Depends(get_db),
-):
-    if id in DEV_REPORTS:
-        return {"success": True, "message": "Extracted values corrected successfully."}
-
-    if db is None:
-        return {"success": True}
-
-    stmt = select(models.UploadedReport).where(models.UploadedReport.id == id, models.UploadedReport.deleted_at.is_(None))
-    res = await db.execute(stmt)
-    report = res.scalar_one_or_none()
-    if not report:
-        raise NotFoundException("Uploaded Report", id)
-
-    check_resource_ownership(report.user_id, current_user)
-
-    for corr in payload.corrections:
-        row_stmt = select(models.ExtractedLabResult).where(models.ExtractedLabResult.id == corr.id, models.ExtractedLabResult.report_id == report.id)
-        row_res = await db.execute(row_stmt)
-        row = row_res.scalar_one_or_none()
-        if row:
-            row.value_numeric = corr.value_numeric
-            row.canonical_value = corr.value_numeric
-            if corr.unit:
-                row.unit = corr.unit
-            row.user_corrected = True
-            row.needs_review = False
-
+    db.add(report)
+    params = await _param_ids(db)
+    for r in extraction["results"]:
+        db.add(models.ExtractedLabResult(
+            report_id=report_id, user_id=current_user.id, parameter_id=params.get(r["parameter_code"]),
+            raw_name=r["raw_name"], raw_value=r["raw_value"], value_numeric=r["value_numeric"], unit=(r["unit"] or "")[:64],
+            canonical_value=r["canonical_value"], ref_low=r["ref_low"], ref_high=r["ref_high"], flag=r["flag"],
+            ocr_confidence=r["ocr_confidence"], needs_review=r["needs_review"], user_corrected=False,
+            original_ocr_value=r["original_ocr_value"],
+        ))
+    await log_audit_event(db, current_user.id, "report_upload", "uploaded_reports", str(report_id),
+                          {"engine": extraction["engine"], "found": len(extraction["results"])}, client_ip(request), commit=False)
     await db.commit()
-    return {"success": True, "message": "Extracted values corrected successfully."}
+    return await _detail(db, report)
 
 
-@router.post("/{id}/confirm")
-async def confirm_report(
-    id: uuid.UUID,
-    current_user: models.User = Depends(get_current_user),
-    db: Optional[AsyncSession] = Depends(get_db),
-):
-    if id in DEV_REPORTS:
-        DEV_REPORTS[id]["ocr_status"] = "confirmed"
-        return {"success": True, "message": "Report confirmed successfully."}
+@router.get("")
+async def list_reports(current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    reports = (await db.execute(select(models.UploadedReport).where(models.UploadedReport.user_id == current_user.id,
+               models.UploadedReport.deleted_at.is_(None)).order_by(desc(models.UploadedReport.created_at)))).scalars().all()
+    out = []
+    for r in reports:
+        rows = await _rows(db, r.id)
+        out.append({**report_summary(r, [x for x, _ in rows]), "key_values": {c: float(x.canonical_value) for x, c in rows if c and x.canonical_value is not None}})
+    return out
 
-    if db is None:
-        return {"success": True}
 
-    stmt = select(models.UploadedReport).where(models.UploadedReport.id == id, models.UploadedReport.deleted_at.is_(None))
-    res = await db.execute(stmt)
-    report = res.scalar_one_or_none()
-    if not report:
-        raise NotFoundException("Uploaded Report", id)
+@router.get("/{report_id}")
+async def get_report(report_id: uuid.UUID, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    report = await get_owned(db, models.UploadedReport, report_id, current_user, "Report")
+    return await _detail(db, report)
 
+
+@router.patch("/{report_id}/results")
+async def correct_results(report_id: uuid.UUID, payload: CorrectionsRequest, current_user: models.User = Depends(get_current_user),
+                          db: AsyncSession = Depends(get_db)):
+    report = await get_owned(db, models.UploadedReport, report_id, current_user, "Report")
+    if report.ocr_status == "confirmed":
+        raise ConflictException("This report is already confirmed. Upload a new report to change values.")
+    rows = {str(r.id): (r, c) for r, c in await _rows(db, report.id)}
+    for corr in payload.corrections:
+        if str(corr.id) not in rows:
+            raise BadRequestException("UNKNOWN_RESULT", "One of the values does not belong to this report.")
+        row, code = rows[str(corr.id)]
+        if not code:
+            raise BadRequestException("UNKNOWN_TEST", "This test is not used by NutriAI.")
+        _apply_value(row, code, corr.value, corr.unit)
+    await db.commit()
+    return await _detail(db, report)
+
+
+@router.post("/{report_id}/results", status_code=201)
+async def add_result(report_id: uuid.UUID, payload: ManualResult, current_user: models.User = Depends(get_current_user),
+                     db: AsyncSession = Depends(get_db)):
+    """Add a value the reader missed (typed by the user from their report)."""
+    report = await get_owned(db, models.UploadedReport, report_id, current_user, "Report")
+    if report.ocr_status == "confirmed":
+        raise ConflictException("This report is already confirmed.")
+    code = payload.parameter_code.upper()
+    if code not in PARAMETER_DEFINITIONS:
+        raise BadRequestException("UNKNOWN_TEST", "Unknown test.")
+    existing = [c for _, c in await _rows(db, report.id)]
+    if code in existing:
+        raise ConflictException("This test is already in the report; edit its value instead.")
+    params = await _param_ids(db)
+    row = models.ExtractedLabResult(report_id=report.id, user_id=current_user.id, parameter_id=params.get(code),
+                                    raw_name=code, raw_value=str(payload.value), flag="UNKNOWN", ocr_confidence=1.0,
+                                    original_ocr_value=None)
+    _apply_value(row, code, payload.value, payload.unit)
+    db.add(row)
+    await db.commit()
+    return await _detail(db, report)
+
+
+@router.post("/{report_id}/confirm")
+async def confirm_report(report_id: uuid.UUID, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    report = await get_owned(db, models.UploadedReport, report_id, current_user, "Report")
+    rows = await _rows(db, report.id)
+    pending = [c or r.raw_name for r, c in rows if r.needs_review]
+    if pending:
+        raise BadRequestException("REVIEW_PENDING", "Please check and confirm the highlighted values first.", {"pending": pending})
+    if not any(c for _, c in rows):
+        raise BadRequestException("NO_VALUES", "No usable test values in this report. Add at least haemoglobin.")
+    now = datetime.now(timezone.utc)
+    for r, _ in rows:
+        r.confirmed_at = r.confirmed_at or now
     report.ocr_status = "confirmed"
     await db.commit()
-    return {"success": True, "message": "Report confirmed successfully."}
+    return await _detail(db, report)
+
+
+@router.delete("/{report_id}", status_code=204)
+async def delete_report(report_id: uuid.UUID, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    report = await get_owned(db, models.UploadedReport, report_id, current_user, "Report")
+    try:
+        await get_storage_provider().delete(report.storage_key)
+    except Exception:
+        pass
+    report.deleted_at = datetime.now(timezone.utc)
+    await db.commit()

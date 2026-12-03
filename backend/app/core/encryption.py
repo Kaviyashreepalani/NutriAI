@@ -18,7 +18,7 @@ class ColumnEncryptor:
                 import hashlib
                 self._key = hashlib.sha256(raw_key.encode()).digest()
             self._aesgcm = AESGCM(self._key)
-        except Exception as e:
+        except Exception:
             import hashlib
             self._key = hashlib.sha256(str(raw_key).encode()).digest()
             self._aesgcm = AESGCM(self._key)

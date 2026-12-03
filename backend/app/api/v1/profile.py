@@ -1,267 +1,137 @@
-import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List
+from datetime import date
+from typing import Any, Dict, List, Optional
+
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.api.deps import get_current_user, log_audit_event
-from app.db.session import get_db
+
 import app.db.models as models
-from app.schemas.profile import (
-    AllergiesUpdate,
-    DietaryPreferenceUpdate,
-    FullProfileResponse,
-    HealthInfoUpdate,
-    MeasurementCreate,
-    MeasurementResponse,
-    UserProfileUpdate,
-)
+from app.api.deps import get_current_user
+from app.api.serializers import iso, num, user_session
+from app.db.session import get_db
+from app.services.formulation.candidates import CANONICAL_ALLERGENS, normalize_allergens
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
+DIETS = ("vegetarian", "vegan", "eggetarian", "jain", "non_vegetarian")
+PREGNANCY = ("not_pregnant", "pregnant_trimester_1", "pregnant_trimester_2", "pregnant_trimester_3", "lactating")
 
-@router.get("", response_model=FullProfileResponse)
-async def get_profile(
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    profile_stmt = select(models.UserProfile).where(models.UserProfile.user_id == current_user.id)
-    profile_res = await db.execute(profile_stmt)
-    profile = profile_res.scalar_one_or_none()
 
-    # Latest measurement
-    meas_stmt = select(models.PhysicalMeasurement).where(models.PhysicalMeasurement.user_id == current_user.id).order_by(desc(models.PhysicalMeasurement.measured_on)).limit(1)
-    meas_res = await db.execute(meas_stmt)
-    latest_meas = meas_res.scalar_one_or_none()
+class ProfileUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    phone: Optional[str] = Field(default=None, max_length=32)
+    city: Optional[str] = Field(default=None, max_length=128)
+    state: Optional[str] = Field(default=None, max_length=128)
+    pin_code: Optional[str] = Field(default=None, pattern=r"^([1-9][0-9]{5})?$")
+    preferred_language: Optional[str] = Field(default=None, pattern="^(en|ta|hi|te|ml)$")
+    diet_type: Optional[str] = Field(default=None, pattern="^(" + "|".join(DIETS) + ")$")
+    allergens: Optional[List[str]] = None
+    disliked_foods: Optional[List[str]] = Field(default=None, max_length=20)
+    budget_per_serving_inr: Optional[float] = Field(default=None, ge=5, le=200)
+    pregnancy_status: Optional[str] = Field(default=None, pattern="^(" + "|".join(PREGNANCY) + ")$")
 
-    # Dietary preferences
-    diet_stmt = select(models.DietaryPreference).where(models.DietaryPreference.user_id == current_user.id).order_by(desc(models.DietaryPreference.effective_from)).limit(1)
-    diet_res = await db.execute(diet_stmt)
-    latest_diet = diet_res.scalar_one_or_none()
 
-    # Allergies
-    allergy_stmt = select(models.Allergy).where(models.Allergy.user_id == current_user.id, models.Allergy.is_active == True)
-    allergy_res = await db.execute(allergy_stmt)
-    allergies = allergy_res.scalars().all()
+class MeasurementCreate(BaseModel):
+    height_cm: float = Field(ge=80, le=230)
+    weight_kg: float = Field(ge=15, le=200)
+    measured_on: Optional[date] = None
 
-    # Health info
-    health_stmt = select(models.HealthInformation).where(models.HealthInformation.user_id == current_user.id)
-    health_res = await db.execute(health_stmt)
-    health = health_res.scalar_one_or_none()
 
-    return FullProfileResponse(
-        user_id=current_user.id,
-        email=current_user.email,
-        preferred_language=current_user.preferred_language,
-        date_of_birth=current_user.date_of_birth,
-        age=current_user.age,
-        full_name=profile.full_name if profile else None,
-        sex=profile.sex if profile else "female",
-        phone=profile.phone if profile else None,
-        address_line=profile.address_line if profile else None,
-        city=profile.city if profile else None,
-        state=profile.state if profile else None,
-        pin_code=profile.pin_code if profile else None,
-        profile_completion_pct=profile.profile_completion_pct if profile else 30,
-        latest_measurement=MeasurementResponse(
-            id=latest_meas.id,
-            measured_on=latest_meas.measured_on,
-            height_cm=float(latest_meas.height_cm),
-            weight_kg=float(latest_meas.weight_kg),
-            bmi=float(latest_meas.bmi),
-            source=latest_meas.source,
-            created_at=latest_meas.created_at,
-        ) if latest_meas else None,
-        dietary_preferences={
-            "diet_type": latest_diet.diet_type,
-            "disliked_foods": latest_diet.disliked_foods,
-            "favourite_foods": latest_diet.favourite_foods,
-            "meals_per_day": latest_diet.meals_per_day,
-            "budget_per_serving_inr": float(latest_diet.budget_per_serving_inr),
-            "preferred_format_ids": latest_diet.preferred_format_ids,
-        } if latest_diet else None,
-        allergies=[
-            {
-                "allergen_code": a.allergen_code,
-                "kind": a.kind,
-                "severity": a.severity,
-                "is_active": a.is_active,
-            }
-            for a in allergies
-        ],
-        health_info={
-            "known_deficiencies": health.known_deficiencies,
-            "pregnancy_status": health.pregnancy_status,
-            "diagnoses": health.diagnoses,
-            "menstrual_info": health.menstrual_info,
-            "supplements": health.supplements,
-            "medications": health.medications,
-            "notes": health.notes,
-        } if health else None,
-    )
+async def load_preferences(db: AsyncSession, user_id) -> Dict[str, Any]:
+    diet = (await db.execute(select(models.DietaryPreference).where(models.DietaryPreference.user_id == user_id)
+                             .order_by(desc(models.DietaryPreference.effective_from)).limit(1))).scalar_one_or_none()
+    allergies = (await db.execute(select(models.Allergy).where(models.Allergy.user_id == user_id, models.Allergy.is_active.is_(True)))).scalars().all()
+    health = (await db.execute(select(models.HealthInformation).where(models.HealthInformation.user_id == user_id))).scalar_one_or_none()
+    return {
+        "diet_type": diet.diet_type if diet else "vegetarian",
+        "disliked_foods": list(diet.disliked_foods or []) if diet else [],
+        "budget_per_serving_inr": num(diet.budget_per_serving_inr) if diet else 30.0,
+        "allergens": sorted({a.allergen_code for a in allergies}),
+        "pregnancy_status": health.pregnancy_status if health else "not_pregnant",
+    }
+
+
+def _completion(profile: models.UserProfile, prefs: Dict[str, Any], has_measurement: bool) -> int:
+    checks = [bool(profile.full_name), bool(profile.city), bool(profile.state), bool(prefs.get("diet_type")),
+              prefs.get("pregnancy_status") is not None, has_measurement, bool(profile.phone)]
+    return int(round(sum(checks) / len(checks) * 100))
+
+
+async def _full(db: AsyncSession, user: models.User) -> Dict[str, Any]:
+    profile = (await db.execute(select(models.UserProfile).where(models.UserProfile.user_id == user.id))).scalar_one()
+    prefs = await load_preferences(db, user.id)
+    m = (await db.execute(select(models.PhysicalMeasurement).where(models.PhysicalMeasurement.user_id == user.id)
+                          .order_by(desc(models.PhysicalMeasurement.measured_on)).limit(1))).scalar_one_or_none()
+    return {
+        "user": user_session(user, profile),
+        "profile": {"full_name": profile.full_name, "phone": profile.phone, "city": profile.city, "state": profile.state,
+                    "pin_code": profile.pin_code, "address_line": profile.address_line},
+        "preferences": prefs,
+        "latest_measurement": {"height_cm": num(m.height_cm, 1), "weight_kg": num(m.weight_kg, 1), "bmi": num(m.bmi, 1),
+                               "measured_on": iso(m.measured_on)} if m else None,
+        "options": {"diets": DIETS, "allergens": CANONICAL_ALLERGENS, "pregnancy_status": PREGNANCY},
+    }
+
+
+@router.get("")
+async def get_profile(current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await _full(db, current_user)
 
 
 @router.patch("")
-async def update_profile(
-    payload: UserProfileUpdate,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(models.UserProfile).where(models.UserProfile.user_id == current_user.id)
-    res = await db.execute(stmt)
-    profile = res.scalar_one_or_none()
-    if not profile:
-        profile = models.UserProfile(user_id=current_user.id, full_name=payload.full_name or "User")
-        db.add(profile)
+async def update_profile(payload: ProfileUpdate, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    data = payload.model_dump(exclude_unset=True)
+    profile = (await db.execute(select(models.UserProfile).where(models.UserProfile.user_id == current_user.id))).scalar_one()
+    for k in ("full_name", "phone", "city", "state", "pin_code"):
+        if k in data:
+            setattr(profile, k, (data[k] or None) if k != "full_name" else data[k].strip())
+    if data.get("preferred_language"):
+        current_user.preferred_language = data["preferred_language"]
 
-    if payload.full_name is not None:
-        profile.full_name = payload.full_name
-    if payload.phone is not None:
-        profile.phone = payload.phone
-    if payload.address_line is not None:
-        profile.address_line = payload.address_line
-    if payload.city is not None:
-        profile.city = payload.city
-    if payload.state is not None:
-        profile.state = payload.state
-    if payload.pin_code is not None:
-        profile.pin_code = payload.pin_code
-
-    profile.profile_completion_pct = min(100, profile.profile_completion_pct + 15)
-    await db.commit()
-    return {"success": True, "message": "Profile updated successfully."}
-
-
-@router.get("/measurements", response_model=List[MeasurementResponse])
-async def list_measurements(
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(models.PhysicalMeasurement).where(models.PhysicalMeasurement.user_id == current_user.id).order_by(desc(models.PhysicalMeasurement.measured_on))
-    res = await db.execute(stmt)
-    records = res.scalars().all()
-    return [
-        MeasurementResponse(
-            id=r.id,
-            measured_on=r.measured_on,
-            height_cm=float(r.height_cm),
-            weight_kg=float(r.weight_kg),
-            bmi=float(r.bmi),
-            source=r.source,
-            created_at=r.created_at,
-        )
-        for r in records
-    ]
-
-
-@router.post("/measurements", response_model=MeasurementResponse)
-async def add_measurement(
-    payload: MeasurementCreate,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    h_m = payload.height_cm / 100.0
-    bmi = round(payload.weight_kg / (h_m * h_m), 1)
-
-    meas = models.PhysicalMeasurement(
-        user_id=current_user.id,
-        measured_on=payload.measured_on,
-        height_cm=payload.height_cm,
-        weight_kg=payload.weight_kg,
-        bmi=bmi,
-        source=payload.source,
-    )
-    db.add(meas)
-    await db.commit()
-    await db.refresh(meas)
-
-    return MeasurementResponse(
-        id=meas.id,
-        measured_on=meas.measured_on,
-        height_cm=float(meas.height_cm),
-        weight_kg=float(meas.weight_kg),
-        bmi=float(meas.bmi),
-        source=meas.source,
-        created_at=meas.created_at,
-    )
-
-
-@router.put("/diet")
-async def update_dietary_preferences(
-    payload: DietaryPreferenceUpdate,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    diet = models.DietaryPreference(
-        user_id=current_user.id,
-        diet_type=payload.diet_type,
-        disliked_foods=payload.disliked_foods,
-        favourite_foods=payload.favourite_foods,
-        meals_per_day=payload.meals_per_day,
-        eating_pattern_notes=payload.eating_pattern_notes,
-        budget_per_serving_inr=payload.budget_per_serving_inr,
-        preferred_format_ids=payload.preferred_format_ids,
-        effective_from=datetime.now(timezone.utc),
-    )
-    db.add(diet)
-    await db.commit()
-    return {"success": True, "message": "Dietary preferences updated."}
-
-
-@router.put("/allergies")
-async def update_allergies(
-    payload: AllergiesUpdate,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    # Deactivate prior allergies
-    stmt = select(models.Allergy).where(models.Allergy.user_id == current_user.id)
-    res = await db.execute(stmt)
-    for old_a in res.scalars().all():
-        old_a.is_active = False
-
-    # Insert new active allergies
-    for item in payload.allergies:
-        allergy = models.Allergy(
+    if any(k in data for k in ("diet_type", "disliked_foods", "budget_per_serving_inr")):
+        current = await load_preferences(db, current_user.id)
+        db.add(models.DietaryPreference(
             user_id=current_user.id,
-            allergen_code=item.allergen_code,
-            kind=item.kind,
-            severity=item.severity,
-            is_active=item.is_active,
-        )
-        db.add(allergy)
-
+            diet_type=data.get("diet_type") or current["diet_type"],
+            disliked_foods=[d.strip()[:64] for d in (data.get("disliked_foods") if "disliked_foods" in data else current["disliked_foods"]) or [] if d.strip()],
+            budget_per_serving_inr=data.get("budget_per_serving_inr") or current["budget_per_serving_inr"],
+        ))
+    if "allergens" in data and data["allergens"] is not None:
+        wanted = set(normalize_allergens(data["allergens"]))
+        existing = (await db.execute(select(models.Allergy).where(models.Allergy.user_id == current_user.id))).scalars().all()
+        for a in existing:
+            a.is_active = a.allergen_code in wanted
+            wanted.discard(a.allergen_code)
+        for code in wanted:
+            db.add(models.Allergy(user_id=current_user.id, allergen_code=code, kind="allergy"))
+    if data.get("pregnancy_status"):
+        health = (await db.execute(select(models.HealthInformation).where(models.HealthInformation.user_id == current_user.id))).scalar_one_or_none()
+        if health:
+            health.pregnancy_status = data["pregnancy_status"]
+        else:
+            db.add(models.HealthInformation(user_id=current_user.id, pregnancy_status=data["pregnancy_status"]))
+    await db.flush()
+    prefs = await load_preferences(db, current_user.id)
+    has_m = (await db.execute(select(models.PhysicalMeasurement.id).where(models.PhysicalMeasurement.user_id == current_user.id).limit(1))).first() is not None
+    profile.profile_completion_pct = _completion(profile, prefs, has_m)
     await db.commit()
-    return {"success": True, "message": "Allergens and restrictions saved."}
+    return await _full(db, current_user)
 
 
-@router.put("/health")
-async def update_health_information(
-    payload: HealthInfoUpdate,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(models.HealthInformation).where(models.HealthInformation.user_id == current_user.id)
-    res = await db.execute(stmt)
-    health = res.scalar_one_or_none()
+@router.get("/measurements")
+async def list_measurements(current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(models.PhysicalMeasurement).where(models.PhysicalMeasurement.user_id == current_user.id)
+                             .order_by(desc(models.PhysicalMeasurement.measured_on)))).scalars().all()
+    return [{"id": str(m.id), "height_cm": num(m.height_cm, 1), "weight_kg": num(m.weight_kg, 1), "bmi": num(m.bmi, 1),
+             "measured_on": iso(m.measured_on)} for m in rows]
 
-    if not health:
-        health = models.HealthInformation(user_id=current_user.id)
-        db.add(health)
 
-    health.known_deficiencies = payload.known_deficiencies
-    health.pregnancy_status = payload.pregnancy_status
-    if payload.diagnoses is not None:
-        health.diagnoses = payload.diagnoses
-    if payload.menstrual_info is not None:
-        health.menstrual_info = payload.menstrual_info
-    if payload.supplements is not None:
-        health.supplements = payload.supplements
-    if payload.medications is not None:
-        health.medications = payload.medications
-    if payload.notes is not None:
-        health.notes = payload.notes
-
+@router.post("/measurements", status_code=201)
+async def add_measurement(payload: MeasurementCreate, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    bmi = payload.weight_kg / ((payload.height_cm / 100) ** 2)
+    m = models.PhysicalMeasurement(user_id=current_user.id, measured_on=payload.measured_on or date.today(),
+                                   height_cm=payload.height_cm, weight_kg=payload.weight_kg, bmi=round(bmi, 2))
+    db.add(m)
     await db.commit()
-    return {"success": True, "message": "Health information securely updated."}
-
+    return {"id": str(m.id), "height_cm": payload.height_cm, "weight_kg": payload.weight_kg, "bmi": round(bmi, 1), "measured_on": iso(m.measured_on)}

@@ -16,6 +16,13 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _create_table_if_missing(name, *args, **kwargs):
+    # Migration 001 builds tables from the current models, so on a fresh database these
+    # tables already exist; only create them on databases that predate them.
+    if not sa.inspect(op.get_bind()).has_table(name):
+        op.create_table(name, *args, **kwargs)
+
+
 def upgrade() -> None:
     # 1. Update nutrient_source_enum if needed
     conn = op.get_bind()
@@ -26,17 +33,23 @@ def upgrade() -> None:
             pass
 
     # 2. Add columns to ingredients
-    with op.batch_alter_table("ingredients") as batch_op:
-        batch_op.add_column(sa.Column("food_code", sa.String(32), nullable=True))
-        batch_op.add_column(sa.Column("scientific_name", sa.String(255), nullable=True))
-        batch_op.add_column(sa.Column("food_group", sa.String(128), nullable=True))
-        batch_op.add_column(sa.Column("source_db", sa.String(64), server_default="IFCT_2017", nullable=False))
-        batch_op.add_column(sa.Column("data_quality_status", sa.String(64), server_default="PENDING_EXPERT_REVIEW", nullable=False))
-        batch_op.add_column(sa.Column("retention_factor_id", sa.Integer(), nullable=True))
-        batch_op.create_index("ix_ingredients_food_code", ["food_code"])
+    insp = sa.inspect(conn)
+    existing_cols = {c["name"] for c in insp.get_columns("ingredients")}
+    new_cols = [
+        sa.Column("food_code", sa.String(32), nullable=True),
+        sa.Column("scientific_name", sa.String(255), nullable=True),
+        sa.Column("food_group", sa.String(128), nullable=True),
+        sa.Column("source_db", sa.String(64), server_default="IFCT_2017", nullable=False),
+        sa.Column("data_quality_status", sa.String(64), server_default="PENDING_EXPERT_REVIEW", nullable=False),
+        sa.Column("retention_factor_id", sa.Integer(), nullable=True),
+    ]
+    for col in new_cols:
+        if col.name not in existing_cols:
+            op.add_column("ingredients", col)
+    op.execute("CREATE INDEX IF NOT EXISTS ix_ingredients_food_code ON ingredients (food_code)")
 
     # 3. Create indb_recipes table
-    op.create_table(
+    _create_table_if_missing(
         "indb_recipes",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
         sa.Column("recipe_code", sa.String(32), unique=True, nullable=False, index=True),
@@ -58,7 +71,7 @@ def upgrade() -> None:
     )
 
     # 4. Create indb_recipe_ingredients table
-    op.create_table(
+    _create_table_if_missing(
         "indb_recipe_ingredients",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
         sa.Column("recipe_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("indb_recipes.id", ondelete="CASCADE"), nullable=False, index=True),
@@ -76,7 +89,7 @@ def upgrade() -> None:
     )
 
     # 5. Create nutrient_retention_factors table
-    op.create_table(
+    _create_table_if_missing(
         "nutrient_retention_factors",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
         sa.Column("retention_code", sa.Integer(), unique=True, nullable=False, index=True),
@@ -90,7 +103,7 @@ def upgrade() -> None:
     )
 
     # 6. Create household_unit_conversions table
-    op.create_table(
+    _create_table_if_missing(
         "household_unit_conversions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
         sa.Column("food_item_or_measure", sa.String(255), nullable=False, index=True),
@@ -104,7 +117,7 @@ def upgrade() -> None:
     )
 
     # 7. Create bioavailability_studies table
-    op.create_table(
+    _create_table_if_missing(
         "bioavailability_studies",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
         sa.Column("study_title", sa.String(255), nullable=False),
@@ -125,7 +138,7 @@ def upgrade() -> None:
     )
 
     # 8. Create food_fortification_standards table
-    op.create_table(
+    _create_table_if_missing(
         "food_fortification_standards",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
         sa.Column("food_vehicle", sa.String(64), nullable=False, index=True),
@@ -141,7 +154,7 @@ def upgrade() -> None:
     )
 
     # 9. Create validation_protocols table
-    op.create_table(
+    _create_table_if_missing(
         "validation_protocols",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
         sa.Column("test_type", sa.String(64), nullable=False, index=True),

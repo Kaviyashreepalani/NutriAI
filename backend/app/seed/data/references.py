@@ -2,7 +2,6 @@
 
 Tagged status='draft' with source_document='PLACEHOLDER_DEMO' until validated by a licensed nutritionist.
 """
-from datetime import date
 
 NUTRIENT_REFERENCES_SEED = [
     # 1. Adolescent Girls 10-12 years

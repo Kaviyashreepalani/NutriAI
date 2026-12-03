@@ -1,252 +1,142 @@
+"""Adherence tracking. Only real data is shown: logged servings and Hb values from the user's own confirmed reports.
+No efficacy claims: Hb changes are displayed as recorded, never attributed to the product."""
 import uuid
-from datetime import date, datetime, timedelta
-from typing import List
+from datetime import date, timedelta
+from typing import Optional
+
 from fastapi import APIRouter, Depends, status
-from sqlalchemy import desc, func, select
+from pydantic import BaseModel, Field
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.api.deps import check_resource_ownership, get_current_user
+
+import app.db.models as models
+from app.api.deps import get_current_user, get_owned
+from app.api.serializers import iso
 from app.core.errors import BadRequestException, NotFoundException
 from app.db.session import get_db
-import app.db.models as models
-from app.schemas.progress import (
-    ConsumptionPlanResponse,
-    DailyLogCreateRequest,
-    LabComparisonPoint,
-    LabComparisonResponse,
-    PlanCreateRequest,
-    ProgressOverviewResponse,
-    ReminderUpdate,
-)
 
 router = APIRouter(prefix="/progress", tags=["progress"])
 
 
-@router.post("/plans", response_model=ConsumptionPlanResponse, status_code=status.HTTP_201_CREATED)
-async def create_consumption_plan(
-    payload: PlanCreateRequest,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    plan = models.ConsumptionPlan(
-        user_id=current_user.id,
-        formulation_id=payload.formulation_id,
-        order_item_id=payload.order_item_id,
-        total_servings=payload.total_servings,
-        daily_target_servings=payload.daily_target_servings,
-        start_date=payload.start_date,
-        status="active",
-    )
+class PlanCreate(BaseModel):
+    recommendation_id: uuid.UUID
+    total_servings: int = Field(default=28, ge=7, le=180)
+
+
+class LogToggle(BaseModel):
+    plan_id: Optional[uuid.UUID] = None
+    logged_on: Optional[date] = None
+
+
+class ReminderUpdate(BaseModel):
+    reminder_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    is_enabled: bool = True
+
+
+async def _active_plan(db: AsyncSession, user_id) -> Optional[models.ConsumptionPlan]:
+    return (await db.execute(select(models.ConsumptionPlan).where(models.ConsumptionPlan.user_id == user_id,
+            models.ConsumptionPlan.status == "active").order_by(desc(models.ConsumptionPlan.created_at)).limit(1))).scalar_one_or_none()
+
+
+def _streak(days: set, today: date) -> int:
+    d = today if today in days else today - timedelta(days=1)
+    n = 0
+    while d in days:
+        n += 1
+        d -= timedelta(days=1)
+    return n
+
+
+@router.post("/plans", status_code=status.HTTP_201_CREATED)
+async def start_plan(payload: PlanCreate, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rec = await get_owned(db, models.GeneratedRecommendation, payload.recommendation_id, current_user, "Recommendation")
+    current = await _active_plan(db, current_user.id)
+    if current:
+        current.status = "completed"
+    plan = models.ConsumptionPlan(user_id=current_user.id, formulation_id=rec.formulation_id, total_servings=payload.total_servings,
+                                  daily_target_servings=1, start_date=date.today(), status="active")
     db.add(plan)
     await db.commit()
-    await db.refresh(plan)
-
-    # Product category name
-    cat_stmt = (
-        select(models.ProductCategory.name)
-        .join(models.ProductFormulation, models.ProductFormulation.category_id == models.ProductCategory.id)
-        .where(models.ProductFormulation.id == payload.formulation_id)
-    )
-    cat_name = (await db.execute(cat_stmt)).scalar_one_or_none() or {"en": "Prototype Formulation"}
-
-    proj_days = int(payload.total_servings / payload.daily_target_servings)
-    end_date = payload.start_date + timedelta(days=proj_days)
-
-    return ConsumptionPlanResponse(
-        id=plan.id,
-        formulation_id=plan.formulation_id,
-        product_name=cat_name.get("en", "Prototype Formulation"),
-        total_servings=plan.total_servings,
-        consumed_servings=0,
-        remaining_servings=plan.total_servings,
-        completion_pct=0.0,
-        daily_target=plan.daily_target_servings,
-        start_date=plan.start_date,
-        projected_end_date=end_date,
-        status=plan.status,
-    )
+    return await overview(current_user, db)
 
 
-@router.post("/plans/{id}/logs", status_code=status.HTTP_201_CREATED)
-async def log_daily_consumption(
-    id: uuid.UUID,
-    payload: DailyLogCreateRequest,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(models.ConsumptionPlan).where(models.ConsumptionPlan.id == id)
-    res = await db.execute(stmt)
-    plan = res.scalar_one_or_none()
+@router.post("/log")
+async def toggle_log(payload: LogToggle, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    plan = (await get_owned(db, models.ConsumptionPlan, payload.plan_id, current_user, "Plan")) if payload.plan_id else await _active_plan(db, current_user.id)
     if not plan:
-        raise NotFoundException("Consumption Plan", id)
-
-    check_resource_ownership(plan.user_id, current_user)
-
-    # Check unique constraint (plan_id + logged_on)
-    existing_stmt = select(models.ConsumptionLog).where(
-        models.ConsumptionLog.plan_id == plan.id,
-        models.ConsumptionLog.logged_on == payload.logged_on,
-    )
-    existing_log = (await db.execute(existing_stmt)).scalar_one_or_none()
-
-    if existing_log:
-        existing_log.servings_consumed += payload.servings_consumed
-        if payload.notes:
-            existing_log.notes = payload.notes
+        raise BadRequestException("NO_ACTIVE_PLAN", "Start a plan from one of your recommendations first.")
+    day = payload.logged_on or date.today()
+    if day > date.today() or day < plan.start_date or day < date.today() - timedelta(days=7):
+        raise BadRequestException("INVALID_DATE", "You can log today or up to 7 days back, within your plan.")
+    existing = (await db.execute(select(models.ConsumptionLog).where(models.ConsumptionLog.plan_id == plan.id,
+                                                                     models.ConsumptionLog.logged_on == day))).scalar_one_or_none()
+    if existing:
+        await db.delete(existing)
     else:
-        new_log = models.ConsumptionLog(
-            plan_id=plan.id,
-            user_id=current_user.id,
-            logged_on=payload.logged_on,
-            servings_consumed=payload.servings_consumed,
-            notes=payload.notes,
-        )
-        db.add(new_log)
-
+        db.add(models.ConsumptionLog(plan_id=plan.id, user_id=current_user.id, logged_on=day, servings_consumed=1))
     await db.commit()
-    return {"success": True, "message": "Consumption recorded successfully."}
+    return await overview(current_user, db)
 
 
-@router.get("/overview", response_model=ProgressOverviewResponse)
-async def get_progress_overview(
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    # Active plan
-    plan_stmt = (
-        select(models.ConsumptionPlan)
-        .where(models.ConsumptionPlan.user_id == current_user.id, models.ConsumptionPlan.status == "active")
-        .order_by(desc(models.ConsumptionPlan.created_at))
-        .limit(1)
-    )
-    plan = (await db.execute(plan_stmt)).scalar_one_or_none()
-
-    plan_resp = None
+@router.get("")
+async def overview(current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    today = date.today()
+    plan = await _active_plan(db, current_user.id)
+    plan_view = None
+    calendar = []
     if plan:
-        # Sum logs
-        consumed_stmt = select(func.sum(models.ConsumptionLog.servings_consumed)).where(models.ConsumptionLog.plan_id == plan.id)
-        consumed = (await db.execute(consumed_stmt)).scalar() or 0
-        remaining = max(0, plan.total_servings - consumed)
-        pct = round(min(100.0, (consumed / plan.total_servings) * 100.0), 1)
+        f = await db.get(models.ProductFormulation, plan.formulation_id)
+        logs = (await db.execute(select(models.ConsumptionLog).where(models.ConsumptionLog.plan_id == plan.id))).scalars().all()
+        days = {lg.logged_on for lg in logs}
+        elapsed = max(1, min((today - plan.start_date).days + 1, plan.total_servings))
+        consumed = sum(lg.servings_consumed for lg in logs)
+        plan_view = {
+            "id": str(plan.id), "formulation_id": str(plan.formulation_id), "product_name": (f.product_name or {}) if f else {},
+            "start_date": iso(plan.start_date), "total_servings": plan.total_servings, "servings_consumed": consumed,
+            "days_elapsed": elapsed, "adherence_pct": round(min(len([d for d in days if d <= today]), elapsed) / elapsed * 100),
+            "streak_days": _streak(days, today), "today_logged": today in days,
+            "end_date": iso(plan.start_date + timedelta(days=plan.total_servings - 1)),
+        }
+        for i in range(27, -1, -1):
+            d = today - timedelta(days=i)
+            calendar.append({"date": iso(d), "logged": d in days, "in_plan": d >= plan.start_date})
 
-        cat_stmt = (
-            select(models.ProductCategory.name)
-            .join(models.ProductFormulation, models.ProductFormulation.category_id == models.ProductCategory.id)
-            .where(models.ProductFormulation.id == plan.formulation_id)
-        )
-        cat_name = (await db.execute(cat_stmt)).scalar_one_or_none() or {"en": "Prototype Product"}
+    # Hb history: real values from confirmed reports only
+    rows = (await db.execute(
+        select(models.UploadedReport, models.ExtractedLabResult, models.LabParameter.code)
+        .join(models.ExtractedLabResult, models.ExtractedLabResult.report_id == models.UploadedReport.id)
+        .join(models.LabParameter, models.ExtractedLabResult.parameter_id == models.LabParameter.id)
+        .where(models.UploadedReport.user_id == current_user.id, models.UploadedReport.deleted_at.is_(None),
+               models.UploadedReport.ocr_status == "confirmed", models.LabParameter.code.in_(["HB", "FERRITIN"]))
+    )).all()
+    by_report: dict = {}
+    for r, res, code in rows:
+        key = str(r.id)
+        entry = by_report.setdefault(key, {"report_id": key, "date": iso(r.report_date or r.created_at.date())})
+        entry[code.lower()] = float(res.canonical_value) if res.canonical_value is not None else None
+    lab_trend = sorted(by_report.values(), key=lambda e: e["date"])
 
-        proj_days = int(plan.total_servings / (plan.daily_target_servings or 1))
-        end_date = plan.start_date + timedelta(days=proj_days)
-
-        plan_resp = ConsumptionPlanResponse(
-            id=plan.id,
-            formulation_id=plan.formulation_id,
-            product_name=cat_name.get("en", "Prototype Formulation"),
-            total_servings=plan.total_servings,
-            consumed_servings=consumed,
-            remaining_servings=remaining,
-            completion_pct=pct,
-            daily_target=plan.daily_target_servings,
-            start_date=plan.start_date,
-            projected_end_date=end_date,
-            status=plan.status,
-        )
-
-    # Weekly adherence (last 7 days logs vs 7 * target)
-    seven_days_ago = date.today() - timedelta(days=7)
-    recent_logs_stmt = (
-        select(models.ConsumptionLog)
-        .where(models.ConsumptionLog.user_id == current_user.id, models.ConsumptionLog.logged_on >= seven_days_ago)
-        .order_by(desc(models.ConsumptionLog.logged_on))
-    )
-    recent_logs = (await db.execute(recent_logs_stmt)).scalars().all()
-    servings_last_7 = sum(l.servings_consumed for l in recent_logs)
-    target_last_7 = (plan.daily_target_servings * 7) if plan else 7
-    weekly_adherence = round(min(100.0, (servings_last_7 / target_last_7) * 100.0), 1)
-
-    # All time logs count
-    total_logs_stmt = select(func.sum(models.ConsumptionLog.servings_consumed)).where(models.ConsumptionLog.user_id == current_user.id)
-    total_servings = (await db.execute(total_logs_stmt)).scalar() or 0
-
-    return ProgressOverviewResponse(
-        active_plan=plan_resp,
-        weekly_adherence_pct=weekly_adherence,
-        total_servings_logged=total_servings,
-        recent_logs=[
-            {"date": str(l.logged_on), "servings": l.servings_consumed, "notes": l.notes}
-            for l in recent_logs[:10]
-        ],
-        lab_trend_available=True,
-    )
+    reminder = (await db.execute(select(models.Reminder).where(models.Reminder.user_id == current_user.id))).scalar_one_or_none()
+    return {"plan": plan_view, "calendar": calendar, "lab_trend": lab_trend,
+            "reminder": {"reminder_time": reminder.reminder_time, "is_enabled": reminder.is_enabled} if reminder else None}
 
 
-@router.get("/lab-comparison", response_model=LabComparisonResponse)
-async def get_lab_comparison(
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Returns chronological series of confirmed laboratory values for Hb and Ferritin trends."""
-    # Find confirmed reports for user
-    rep_stmt = (
-        select(models.UploadedReport)
-        .where(models.UploadedReport.user_id == current_user.id, models.UploadedReport.ocr_status == "confirmed", models.UploadedReport.deleted_at.is_(None))
-        .order_by(models.UploadedReport.report_date)
-    )
-    reports = (await db.execute(rep_stmt)).scalars().all()
-
-    series = []
-    for rep in reports:
-        dt = rep.report_date or rep.created_at.date()
-        # Find HB
-        hb_stmt = (
-            select(models.ExtractedLabResult.canonical_value, models.ExtractedLabResult.value_numeric)
-            .join(models.LabParameter, models.ExtractedLabResult.parameter_id == models.LabParameter.id)
-            .where(models.ExtractedLabResult.report_id == rep.id, models.LabParameter.code == "HB")
-        )
-        hb_res = (await db.execute(hb_stmt)).first()
-        hb_val = float(hb_res[0] or hb_res[1]) if hb_res else None
-
-        # Find Ferritin
-        ferr_stmt = (
-            select(models.ExtractedLabResult.canonical_value, models.ExtractedLabResult.value_numeric)
-            .join(models.LabParameter, models.ExtractedLabResult.parameter_id == models.LabParameter.id)
-            .where(models.ExtractedLabResult.report_id == rep.id, models.LabParameter.code == "FERRITIN")
-        )
-        ferr_res = (await db.execute(ferr_stmt)).first()
-        ferr_val = float(ferr_res[0] or ferr_res[1]) if ferr_res else None
-
-        if hb_val is not None or ferr_val is not None:
-            series.append(LabComparisonPoint(
-                date=dt,
-                hb_val=hb_val,
-                ferritin_val=ferr_val,
-                unit="g/dL",
-            ))
-
-    return LabComparisonResponse(
-        series=series,
-        parameters=["HB", "FERRITIN"],
-    )
-
-
-@router.post("/reminders")
-@router.patch("/reminders")
-async def set_reminder(
-    payload: ReminderUpdate,
-    current_user: models.User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    stmt = select(models.Reminder).where(models.Reminder.user_id == current_user.id)
-    reminder = (await db.execute(stmt)).scalar_one_or_none()
-
-    if not reminder:
-        reminder = models.Reminder(user_id=current_user.id)
-        db.add(reminder)
-
-    reminder.reminder_time = payload.reminder_time
-    reminder.is_enabled = payload.is_enabled
-    reminder.channel = payload.channel
+@router.put("/reminder")
+async def set_reminder(payload: ReminderUpdate, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    r = (await db.execute(select(models.Reminder).where(models.Reminder.user_id == current_user.id))).scalar_one_or_none()
+    if r:
+        r.reminder_time, r.is_enabled = payload.reminder_time, payload.is_enabled
+    else:
+        db.add(models.Reminder(user_id=current_user.id, reminder_time=payload.reminder_time, is_enabled=payload.is_enabled))
     await db.commit()
+    return {"reminder_time": payload.reminder_time, "is_enabled": payload.is_enabled}
 
-    return {"success": True, "message": "Daily reminder preferences updated."}
 
+@router.post("/plans/{plan_id}/stop")
+async def stop_plan(plan_id: uuid.UUID, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    plan = await get_owned(db, models.ConsumptionPlan, plan_id, current_user, "Plan")
+    if plan.status != "active":
+        raise NotFoundException("Active plan", plan_id)
+    plan.status = "completed"
+    await db.commit()
+    return await overview(current_user, db)
