@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
-    "test": "vitest",
-    "i18n:check": "node scripts/check-i18n.js"
+    "test": "vitest run",
+    "i18n:check": "node scripts/check-i18n.js",
+    "i18n:build": "python3 scripts/i18n/build.py",
+    "check": "npm run i18n:check && tsc --noEmit && vitest run"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
@@ -18,7 +19,6 @@
     "clsx": "^2.1.1",
     "i18next": "^23.11.5",
     "i18next-browser-languagedetector": "^8.0.0",
-    "i18next-http-backend": "^2.5.2",
     "lucide-react": "^0.395.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

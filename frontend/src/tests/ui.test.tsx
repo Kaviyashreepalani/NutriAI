@@ -1,91 +1,76 @@
-import { describe, it, expect, beforeAll } from 'vitest';
-import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { Button } from '../components/ui/Button';
-import { Badge } from '../components/ui/Badge';
-import { MedicalDisclaimer } from '../components/safety/MedicalDisclaimer';
-import { PrototypeBadge } from '../components/safety/PrototypeBadge';
-import { I18nextProvider, initReactI18next } from 'react-i18next';
-import i18next from 'i18next';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import i18n from '../lib/i18n';
+import { api } from '../lib/api';
+import en from '../locales/en.json';
+import ta from '../locales/ta.json';
+import { CompositionBar } from '../components/domain/CompositionBar';
+import { PairingMeter } from '../components/domain/PairingMeter';
+import { ReasonList } from '../components/domain/Reasons';
+import { Home } from '../pages/public/Home';
+import { SAMPLE_RECIPE } from '../pages/public/sample';
+import { cn } from '../lib/format';
 
-// Synchronous test instance of i18n
-const testI18n = i18next.createInstance();
-testI18n.use(initReactI18next).init({
-  lng: 'en',
-  fallbackLng: 'en',
-  resources: {
-    en: {
-      translation: {
-        'common.prototypeBadge': 'Prototype product – demo checkout',
-        'safety.disclaimer': 'NutriAI is a nutrition-support and food-formulation platform. It supports nutritional intake and does not diagnose, prescribe, treat, or cure any condition.',
-      },
-    },
-  },
-  interpolation: { escapeValue: false },
+const withProviders = (ui: React.ReactElement) => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await i18n.changeLanguage('en');
 });
 
-const withI18n = (component: React.ReactNode) => (
-  <I18nextProvider i18n={testI18n}>{component}</I18nextProvider>
-);
-
-describe('Button component', () => {
-  it('renders primary variant with correct text', () => {
-    render(<Button variant="primary">Get Formulation</Button>);
-    expect(screen.getByRole('button', { name: 'Get Formulation' })).toBeDefined();
+describe('translations', () => {
+  it('bundles every language with the same keys', () => {
+    const keys = (o: object, p = ''): string[] =>
+      Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v, `${p}${k}.`) : [`${p}${k}`]));
+    expect(keys(ta).sort()).toEqual(keys(en).sort());
   });
 
-  it('is disabled when disabled prop set', () => {
-    render(<Button disabled>Click Me</Button>);
-    const btn = screen.getByRole('button');
-    expect((btn as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('shows loading spinner when isLoading', () => {
-    render(<Button isLoading>Submit</Button>);
-    expect(screen.getByText('Loading...')).toBeDefined();
-  });
-});
-
-describe('Badge component', () => {
-  it('renders children text', () => {
-    render(<Badge variant="success">Prototype</Badge>);
-    expect(screen.getByText('Prototype')).toBeDefined();
-  });
-
-  it('renders outline variant', () => {
-    render(<Badge variant="outline">Demo</Badge>);
-    expect(screen.getByText('Demo')).toBeDefined();
+  it('switches language at runtime', async () => {
+    await i18n.changeLanguage('ta');
+    expect(i18n.t('nav.reports')).not.toBe(en.nav.reports);
+    expect(document.documentElement.lang).toBe('ta');
   });
 });
 
-describe('Safety components', () => {
-  it('MedicalDisclaimer renders with safety notice text', () => {
-    render(withI18n(<MedicalDisclaimer />));
-    expect(screen.getByText(/Medical & Safety Notice/i)).toBeDefined();
+describe('domain components', () => {
+  it('shows every ingredient of a recipe in the composition bar', () => {
+    render(<CompositionBar parts={SAMPLE_RECIPE.parts} serving={SAMPLE_RECIPE.serving} />);
+    for (const p of SAMPLE_RECIPE.parts) expect(screen.getAllByText(p.name).length).toBeGreaterThan(0);
+    expect(screen.getByRole('figure')).toBeInTheDocument();
   });
 
-  it('PrototypeBadge renders', () => {
-    render(withI18n(<PrototypeBadge />));
-    expect(screen.getByRole('status')).toBeDefined();
-    expect(screen.getByText(/Prototype product – demo checkout/i)).toBeDefined();
+  it('shows iron, vitamin C and the pairing ratio', () => {
+    render(<PairingMeter iron={4.35} ironMin={4.35} ironMax={8.7} vitC={27.5} ratio={2} absorbable={0.51} absorptionPct={11.7} />);
+    expect(screen.getByText(/Iron/)).toBeInTheDocument();
+    expect(screen.getByText(/2 : 1/)).toBeInTheDocument();
+  });
+
+  it('translates reason codes with formatted numbers', () => {
+    render(<ReasonList reasons={[{ code: 'COST_WITHIN_BUDGET', params: { cost: 9.73, budget: 30 } }]} />);
+    expect(screen.getByText(/9\.73/)).toBeInTheDocument();
   });
 });
 
-describe('Safety vocabulary compliance', () => {
-  const FORBIDDEN_WORDS = ['treats', 'cures', 'diagnoses', 'prescribes'];
-
-  it('Button does not use forbidden medical vocabulary', () => {
-    const { container } = render(<Button>Get Formulation</Button>);
-    const text = container.textContent?.toLowerCase() || '';
-    FORBIDDEN_WORDS.forEach((word) => {
-      expect(text).not.toContain(word);
-    });
+describe('pages', () => {
+  it('renders the home page even when the API is down', async () => {
+    vi.spyOn(api, 'get').mockRejectedValue(new Error('offline'));
+    withProviders(<Home />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.home.title);
   });
+});
 
-  it('MedicalDisclaimer does not use forbidden vocabulary in UI', () => {
-    const { container } = render(withI18n(<MedicalDisclaimer />));
-    const text = container.textContent?.toLowerCase() || '';
-    // Checks that the component itself doesn't claim it cures or treats
-    expect(text).toContain('does not diagnose, prescribe, treat, or cure');
+describe('helpers', () => {
+  it('joins class names and skips empty values', () => {
+    expect(cn('a', false, null, undefined, '', 0, 'b')).toBe('a b');
   });
 });

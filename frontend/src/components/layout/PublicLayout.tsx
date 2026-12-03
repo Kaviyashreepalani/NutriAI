@@ -1,230 +1,85 @@
 import React, { useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Menu, X } from 'lucide-react';
+import { Logo } from '../domain/Logo';
+import { LanguageSelector } from '../domain/LanguageSelector';
+import { ButtonLink } from '../ui/Button';
 import { useAuth } from '../../lib/auth';
-import { LanguageSelector } from '../ui/LanguageSelector';
-import { Button } from '../ui/Button';
-import { Menu, X, ShieldAlert, Sparkles, HeartPulse, ChevronRight } from 'lucide-react';
+import { cn } from '../../lib/format';
 
 export const PublicLayout: React.FC = () => {
   const { t } = useTranslation();
-  const { user, isAuthenticated } = useAuth();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const location = useLocation();
-
-  const navLinks = [
-    { label: t('nav.home'), path: '/' },
-    { label: t('nav.anaemia_info'), path: '/anaemia' },
-    { label: t('nav.approach'), path: '/approach' },
-    { label: t('nav.products'), path: '/products' },
-    { label: t('nav.about'), path: '/about' },
-    { label: t('nav.contact'), path: '/contact' },
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const links = [
+    { to: '/how-it-works', label: t('nav.how') },
+    { to: '/anaemia', label: t('nav.anaemia') },
+    { to: '/about', label: t('nav.about') },
+    { to: '/contact', label: t('nav.contact') },
   ];
-
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F9F8] text-gray-800">
-      {/* Top Banner: Research Prototype Notice */}
-      <div className="bg-primary-900 text-primary-100 text-xs px-4 py-1.5 text-center flex items-center justify-center gap-2">
-        <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-        <span>
-          ICMR–Gates Foundation Grand Challenge Prototype • Non-medicinal, nutrient-dense aspirational food products
-        </span>
-      </div>
-
-      {/* Main Navbar */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          {/* Brand */}
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-xl bg-primary-600 flex items-center justify-center text-white shadow-sm group-hover:bg-primary-700 transition">
-              <HeartPulse className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-bold text-xl tracking-tight text-gray-900">
-                Nutri<span className="text-primary-600">AI</span>
-              </span>
-              <span className="block text-[10px] uppercase font-semibold tracking-wider text-primary-700 leading-none">
-                Bioavailable Nutrition
-              </span>
-            </div>
-          </Link>
-
-          {/* Desktop Nav Links */}
-          <nav className="hidden md:flex items-center gap-6">
-            {navLinks.map((link) => {
-              const isActive = location.pathname === link.path;
-              return (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  className={`text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'text-primary-700 font-semibold border-b-2 border-primary-600 pb-0.5'
-                      : 'text-gray-600 hover:text-primary-600'
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
+    <div className="flex min-h-screen flex-col bg-paper">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">{t('common.skip')}</a>
+      <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur">
+        <div className="page flex h-16 items-center gap-6 px-4 sm:px-6">
+          <Logo />
+          <nav className="hidden flex-1 items-center gap-1 md:flex" aria-label={t('nav.main')}>
+            {links.map((l) => (
+              <NavLink key={l.to} to={l.to} className={({ isActive }) => cn('rounded-lg px-3 py-2 text-sm', isActive ? 'font-semibold text-leaf-800' : 'text-ink-soft hover:text-ink')}>{l.label}</NavLink>
+            ))}
           </nav>
-
-          {/* Controls: Language & Auth */}
-          <div className="hidden md:flex items-center gap-3">
-            <LanguageSelector />
-            {isAuthenticated ? (
-              <Link to="/app">
-                <Button size="sm" variant="primary">
-                  {t('nav.dashboard')}
-                  <ChevronRight className="w-4 h-4 ml-1" />
-                </Button>
-              </Link>
+          <div className="ml-auto flex items-center gap-2">
+            <LanguageSelector className="hidden sm:inline-flex" />
+            {user ? (
+              <ButtonLink to="/app" size="sm">{t('nav.open_app')}</ButtonLink>
             ) : (
-              <div className="flex items-center gap-2">
-                <Link to="/login">
-                  <Button size="sm" variant="ghost">
-                    {t('auth.login')}
-                  </Button>
-                </Link>
-                <Link to="/register">
-                  <Button size="sm" variant="primary">
-                    {t('auth.register')}
-                  </Button>
-                </Link>
-              </div>
+              <>
+                <ButtonLink to="/login" size="sm" variant="quiet" className="hidden sm:inline-flex">{t('auth.sign_in')}</ButtonLink>
+                <ButtonLink to="/register" size="sm">{t('auth.get_started')}</ButtonLink>
+              </>
             )}
-          </div>
-
-          {/* Mobile Menu Button */}
-          <div className="flex md:hidden items-center gap-2">
-            <LanguageSelector />
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 text-gray-600 hover:text-gray-900 rounded-md focus:outline-none"
-              aria-label="Toggle Menu"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            <button className="rounded-lg p-2 md:hidden" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={t('nav.menu')}>
+              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
-
-        {/* Mobile Dropdown Menu */}
-        {mobileMenuOpen && (
-          <div className="md:hidden border-b border-gray-200 bg-white px-4 pt-2 pb-4 space-y-2">
-            {navLinks.map((link) => (
-              <Link
-                key={link.path}
-                to={link.path}
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100"
-              >
-                {link.label}
-              </Link>
-            ))}
-            <div className="pt-3 border-t border-gray-100 flex flex-col gap-2">
-              {isAuthenticated ? (
-                <Link to="/app" onClick={() => setMobileMenuOpen(false)}>
-                  <Button className="w-full" variant="primary">
-                    {t('nav.dashboard')}
-                  </Button>
-                </Link>
-              ) : (
-                <>
-                  <Link to="/login" onClick={() => setMobileMenuOpen(false)}>
-                    <Button className="w-full" variant="outline">
-                      {t('auth.login')}
-                    </Button>
-                  </Link>
-                  <Link to="/register" onClick={() => setMobileMenuOpen(false)}>
-                    <Button className="w-full" variant="primary">
-                      {t('auth.register')}
-                    </Button>
-                  </Link>
-                </>
-              )}
-            </div>
-          </div>
+        {open && (
+          <nav className="border-t border-line bg-white px-4 py-3 md:hidden" aria-label={t('nav.main')}>
+            {links.map((l) => <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-ink-soft">{l.label}</Link>)}
+            {!user && <Link to="/login" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-ink-soft">{t('auth.sign_in')}</Link>}
+            <LanguageSelector className="mt-2" />
+          </nav>
         )}
       </header>
-
-      {/* Main Page Content */}
-      <main className="flex-1">
-        <Outlet />
-      </main>
-
-      {/* Footer */}
-      <footer className="bg-white border-t border-gray-200 pt-12 pb-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
-            {/* Col 1: About NutriAI */}
-            <div className="space-y-4 md:col-span-1">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-primary-600 flex items-center justify-center text-white">
-                  <HeartPulse className="w-4 h-4" />
-                </div>
-                <span className="font-bold text-lg text-gray-900">NutriAI</span>
-              </div>
-              <p className="text-sm text-gray-600 leading-relaxed">
-                Development and validation of AI-optimized, aspirational nutrient-dense food products for anaemia prevention among adolescent girls and women of reproductive age.
-              </p>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-50 text-amber-800 text-xs font-medium border border-amber-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
-                <span>Prototype Demonstration</span>
-              </div>
-            </div>
-
-            {/* Col 2: Navigation Links */}
-            <div>
-              <h4 className="text-sm font-semibold uppercase tracking-wider text-gray-900 mb-4">Explore</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/anaemia" className="text-gray-600 hover:text-primary-600">Understanding Anaemia</Link></li>
-                <li><Link to="/approach" className="text-gray-600 hover:text-primary-600">ICMR Principles & Pipeline</Link></li>
-                <li><Link to="/products" className="text-gray-600 hover:text-primary-600">Product Categories</Link></li>
-                <li><Link to="/about" className="text-gray-600 hover:text-primary-600">About the Project</Link></li>
-                <li><Link to="/contact" className="text-gray-600 hover:text-primary-600">Contact & Feedback</Link></li>
-              </ul>
-            </div>
-
-            {/* Col 3: Target Groups & Formats */}
-            <div>
-              <h4 className="text-sm font-semibold uppercase tracking-wider text-gray-900 mb-4">Target Demographics</h4>
-              <ul className="space-y-2 text-sm text-gray-600">
-                <li>• Adolescent Girls (10–19 yrs)</li>
-                <li>• Young Reproductive Age (20–35 yrs)</li>
-                <li>• Older Reproductive Age (35–49 yrs)</li>
-                <li>• Formats: Bars, Laddoos, Breakfast Mixes, Drink Mixes, Chikkis</li>
-              </ul>
-            </div>
-
-            {/* Col 4: Medical & Regulatory Compliance */}
-            <div>
-              <h4 className="text-sm font-semibold uppercase tracking-wider text-gray-900 mb-4">Ethical & Safety Commitments</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/disclaimer" className="text-gray-600 hover:text-primary-600">Medical Disclaimer</Link></li>
-                <li><Link to="/privacy" className="text-gray-600 hover:text-primary-600">Privacy & Health Data Policy</Link></li>
-                <li><Link to="/terms" className="text-gray-600 hover:text-primary-600">Terms of Use</Link></li>
-                <li><a href="https://main.icmr.nic.in/" target="_blank" rel="noreferrer" className="text-gray-600 hover:text-primary-600">ICMR Reference Guidelines ↗</a></li>
-              </ul>
-            </div>
+      <main id="main" className="flex-1"><Outlet /></main>
+      <footer className="border-t border-line bg-white">
+        <div className="page grid gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
+          <div>
+            <Logo />
+            <p className="mt-3 max-w-sm text-sm text-ink-muted">{t('footer.about')}</p>
           </div>
-
-          {/* Medical Disclaimer Banner */}
-          <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-4 text-xs text-amber-900 leading-relaxed mb-6">
-            <div className="flex items-start gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-              <div>
-                <strong>Medical & Clinical Notice:</strong> NutriAI is a dietary assessment and food-formulation research prototype. It does not diagnose, prescribe, treat, or cure any medical condition. It supports nutritional intake planning based on dietary guidelines and laboratory markers. Never disregard professional medical advice or delay seeking care because of any information generated here. All products displayed are prototypes with demo checkout.
-              </div>
-            </div>
+          <div>
+            <h2 className="text-sm font-semibold">{t('footer.product')}</h2>
+            <ul className="mt-3 space-y-2 text-sm text-ink-soft">
+              <li><Link to="/how-it-works" className="hover:text-ink">{t('nav.how')}</Link></li>
+              <li><Link to="/anaemia" className="hover:text-ink">{t('nav.anaemia')}</Link></li>
+              <li><Link to="/about" className="hover:text-ink">{t('nav.about')}</Link></li>
+            </ul>
           </div>
-
-          <div className="flex flex-col sm:flex-row items-center justify-between pt-6 border-t border-gray-200 text-xs text-gray-500 gap-4">
-            <p>© {new Date().getFullYear()} NutriAI Research Initiative. Built adhering to ICMR–NIN dietary recommendations.</p>
-            <p>Languages: English • தமிழ் • हिन्दी • తెలుగు • മലയാളം</p>
+          <div>
+            <h2 className="text-sm font-semibold">{t('footer.legal')}</h2>
+            <ul className="mt-3 space-y-2 text-sm text-ink-soft">
+              <li><Link to="/disclaimer" className="hover:text-ink">{t('legal.disclaimer')}</Link></li>
+              <li><Link to="/privacy" className="hover:text-ink">{t('legal.privacy')}</Link></li>
+              <li><Link to="/terms" className="hover:text-ink">{t('legal.terms')}</Link></li>
+            </ul>
           </div>
+        </div>
+        <div className="border-t border-line">
+          <p className="page px-4 py-4 text-xs text-ink-muted sm:px-6">{t('footer.notice')}</p>
         </div>
       </footer>
     </div>
   );
 };
-

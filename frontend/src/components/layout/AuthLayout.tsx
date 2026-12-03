@@ -1,46 +1,36 @@
 import React from 'react';
-import { Link, Outlet } from 'react-router-dom';
-import { HeartPulse, ShieldAlert } from 'lucide-react';
-import { LanguageSelector } from '../ui/LanguageSelector';
-import { PrototypeBadge } from '../safety/PrototypeBadge';
+import { Outlet } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Logo } from '../domain/Logo';
+import { LanguageSelector } from '../domain/LanguageSelector';
+import { CompositionBar } from '../domain/CompositionBar';
+import { SAMPLE_RECIPE } from '../../pages/public/sample';
 
 export const AuthLayout: React.FC = () => {
+  const { t } = useTranslation();
   return (
-    <div className="min-h-screen bg-[#F7F9F8] flex flex-col justify-between py-8 px-4 sm:px-6 lg:px-8">
-      {/* Top Header */}
-      <div className="flex items-center justify-between max-w-md w-full mx-auto">
-        <Link to="/" className="flex items-center gap-2 group">
-          <div className="w-8 h-8 rounded-lg bg-primary-600 flex items-center justify-center text-white shadow-sm group-hover:bg-primary-700 transition">
-            <HeartPulse className="w-4 h-4" />
+    <div className="grid min-h-screen lg:grid-cols-[1fr_1.05fr]">
+      <aside className="relative hidden flex-col justify-between bg-leaf-800 p-10 text-white lg:flex">
+        <Logo light />
+        <div className="max-w-md">
+          <p className="font-display text-3xl font-semibold leading-tight">{t('auth.panel_title')}</p>
+          <p className="mt-3 text-leaf-100">{t('auth.panel_body')}</p>
+          <div className="mt-8 rounded-2xl bg-white p-5 text-ink">
+            <p className="mb-3 text-sm font-semibold">{t('home.sample_name')}</p>
+            <CompositionBar parts={SAMPLE_RECIPE.parts} serving={SAMPLE_RECIPE.serving} compact />
           </div>
-          <span className="font-bold text-lg text-gray-900">
-            Nutri<span className="text-primary-600">AI</span>
-          </span>
-        </Link>
-        <div className="flex items-center gap-3">
-          <PrototypeBadge />
+        </div>
+        <p className="text-xs text-leaf-200">{t('footer.notice')}</p>
+      </aside>
+      <div className="flex flex-col bg-white">
+        <div className="flex items-center justify-between p-4 sm:p-6">
+          <div className="lg:invisible"><Logo /></div>
           <LanguageSelector />
         </div>
-      </div>
-
-      {/* Main Form Container */}
-      <div className="w-full max-w-md mx-auto my-6">
-        <div className="bg-white py-8 px-6 sm:px-8 rounded-2xl shadow-sm border border-gray-200">
-          <Outlet />
-        </div>
-      </div>
-
-      {/* Footer Info */}
-      <div className="max-w-md w-full mx-auto text-center space-y-2">
-        <div className="flex items-center justify-center gap-1.5 text-xs text-gray-500">
-          <ShieldAlert className="w-3.5 h-3.5 text-gray-400" />
-          <span>Research prototype. Does not diagnose or prescribe.</span>
-        </div>
-        <p className="text-xs text-gray-400">
-          © {new Date().getFullYear()} NutriAI • Supporting ICMR Anaemia Prevention Goals
-        </p>
+        <main id="main" className="flex flex-1 items-start justify-center px-4 pb-12 pt-4 sm:px-6 lg:items-center">
+          <div className="w-full max-w-md"><Outlet /></div>
+        </main>
       </div>
     </div>
   );
 };
-

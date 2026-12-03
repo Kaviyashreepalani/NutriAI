@@ -1,237 +1,151 @@
 import React, { useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useAuth } from '../../lib/auth';
-import { LanguageSelector } from '../ui/LanguageSelector';
-import { PrototypeBadge } from '../safety/PrototypeBadge';
-import { FloatingAssistantWidget } from '../chat/FloatingAssistantWidget';
+import { useQuery } from '@tanstack/react-query';
 import {
-  LayoutDashboard,
-  Sparkles,
-  FlaskConical,
-  TrendingUp,
-  History,
-  BookOpen,
-  User,
-  ShoppingCart,
-  LogOut,
-  Menu,
-  X,
-  HeartPulse,
-  Settings,
-  ShieldCheck,
-  ChevronRight,
+  LayoutDashboard, FileHeart, Sparkles, Package, LineChart, MessageCircle, BookOpen, ShoppingBag, ShoppingCart,
+  Receipt, UserRound, Settings, ShieldCheck, LogOut, Menu, X, Plus,
 } from 'lucide-react';
+import { Logo } from '../domain/Logo';
+import { LanguageSelector } from '../domain/LanguageSelector';
+import { useAuth } from '../../lib/auth';
+import { api } from '../../lib/api';
+import type { CartView } from '../../lib/types';
+import { cn } from '../../lib/format';
+
+interface Item { to: string; label: string; icon: React.ElementType; end?: boolean; badge?: number }
 
 export const AppLayout: React.FC = () => {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
-  const location = useLocation();
   const navigate = useNavigate();
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const location = useLocation();
+  const [drawer, setDrawer] = useState(false);
+  const cart = useQuery({ queryKey: ['cart'], queryFn: async () => (await api.get<CartView>('/cart')).data, staleTime: 30_000 });
 
-  const navItems = [
-    { label: 'Dashboard', path: '/app', icon: LayoutDashboard, exact: true },
-    { label: 'Generate Food', path: '/app/generate', icon: Sparkles, highlight: true },
-    { label: 'My Recommendations', path: '/app/results', icon: FlaskConical },
-    { label: 'My Progress', path: '/app/progress', icon: TrendingUp },
-    { label: 'History', path: '/app/history', icon: History },
-    { label: 'Learn About Nutrition', path: '/app/details', icon: BookOpen },
-    { label: 'Prototype Orders', path: '/app/cart', icon: ShoppingCart },
-    { label: 'Profile & Settings', path: '/app/profile', icon: User },
+  React.useEffect(() => setDrawer(false), [location.pathname]);
+
+  const groups: { title: string; items: Item[] }[] = [
+    { title: t('nav.group.overview'), items: [{ to: '/app', label: t('nav.dashboard'), icon: LayoutDashboard, end: true }] },
+    { title: t('nav.group.check'), items: [{ to: '/app/reports', label: t('nav.reports'), icon: FileHeart }] },
+    { title: t('nav.group.create'), items: [
+      { to: '/app/plan/new', label: t('nav.new_plan'), icon: Sparkles },
+      { to: '/app/products', label: t('nav.products'), icon: Package },
+    ] },
+    { title: t('nav.group.follow'), items: [{ to: '/app/progress', label: t('nav.progress'), icon: LineChart }] },
+    { title: t('nav.group.learn'), items: [
+      { to: '/app/assistant', label: t('nav.assistant'), icon: MessageCircle },
+      { to: '/app/learn', label: t('nav.learn'), icon: BookOpen },
+    ] },
+    { title: t('nav.group.shop'), items: [
+      { to: '/app/shop', label: t('nav.shop'), icon: ShoppingBag },
+      { to: '/app/cart', label: t('nav.cart'), icon: ShoppingCart, badge: cart.data?.count },
+      { to: '/app/orders', label: t('nav.orders'), icon: Receipt },
+    ] },
+    { title: t('nav.group.account'), items: [
+      { to: '/app/profile', label: t('nav.profile'), icon: UserRound },
+      { to: '/app/settings', label: t('nav.settings'), icon: Settings },
+      ...(user && user.role !== 'user' ? [{ to: '/app/admin', label: t('nav.admin'), icon: ShieldCheck }] : []),
+    ] },
   ];
 
-  const handleLogout = () => {
+  const signOut = () => {
     logout();
     navigate('/');
   };
 
-  const isCurrentActive = (itemPath: string, exact?: boolean) => {
-    if (exact) {
-      return location.pathname === itemPath;
-    }
-    return location.pathname.startsWith(itemPath);
-  };
+  const nav = (
+    <nav aria-label={t('nav.app')} className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      {groups.map((g) => (
+        <div key={g.title}>
+          <p className="px-3 pb-1 text-xs font-medium text-ink-faint">{g.title}</p>
+          {g.items.map((it) => (
+            <NavLink key={it.to} to={it.to} end={it.end}
+              className={({ isActive }) => cn('flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors',
+                isActive ? 'bg-leaf-50 font-semibold text-leaf-800' : 'text-ink-soft hover:bg-paper hover:text-ink')}>
+              <it.icon className="h-[18px] w-[18px]" aria-hidden />
+              <span className="flex-1">{it.label}</span>
+              {!!it.badge && <span className="rounded-full bg-leaf-700 px-1.5 text-xs font-semibold text-white">{it.badge}</span>}
+            </NavLink>
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+
+  const userBox = (
+    <div className="border-t border-line p-3">
+      <div className="flex items-center gap-3 rounded-xl px-2 py-2">
+        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-leaf-100 font-semibold text-leaf-800">{user?.full_name?.[0] ?? '?'}</div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{user?.full_name}</p>
+          <p className="truncate text-xs text-ink-muted">{user?.email}</p>
+        </div>
+        <button onClick={signOut} className="rounded-lg p-2 text-ink-muted hover:bg-paper hover:text-ink" aria-label={t('auth.sign_out')} title={t('auth.sign_out')}>
+          <LogOut className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+
+  const bottom: Item[] = [
+    { to: '/app', label: t('nav.home_short'), icon: LayoutDashboard, end: true },
+    { to: '/app/reports', label: t('nav.reports_short'), icon: FileHeart },
+    { to: '/app/plan/new', label: t('nav.new_short'), icon: Plus },
+    { to: '/app/progress', label: t('nav.progress_short'), icon: LineChart },
+    { to: '/app/assistant', label: t('nav.ask_short'), icon: MessageCircle },
+  ];
 
   return (
-    <div className="min-h-screen bg-background-subtle flex flex-col md:flex-row text-charcoal-900">
-      {/* Sidebar for Desktop */}
-      <aside className="hidden md:flex md:w-64 flex-col bg-white border-r border-slate-200/80 shrink-0 select-none shadow-xs">
-        {/* Brand Header */}
-        <div className="h-18 px-6 flex items-center justify-between border-b border-slate-100">
-          <Link to="/app" className="flex items-center gap-3 group">
-            <div className="w-9 h-9 rounded-xl bg-primary-600 flex items-center justify-center text-white shadow-soft transition-transform group-hover:scale-105">
-              <HeartPulse className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-bold text-lg tracking-tight text-charcoal-900 block leading-tight">
-                Nutri<span className="text-primary-600">AI</span>
-              </span>
-              <span className="block text-[10px] uppercase font-semibold tracking-wider text-primary-700">
-                Anaemia Solutions
-              </span>
-            </div>
-          </Link>
-        </div>
-
-        {/* User Card Capsule */}
-        <div className="p-3 mx-3 my-3 rounded-xl bg-primary-50/70 border border-primary-100/70">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-primary-600 text-white font-bold text-sm flex items-center justify-center shadow-xs">
-              {user?.full_name?.charAt(0) || user?.email?.charAt(0).toUpperCase() || 'U'}
-            </div>
-            <div className="overflow-hidden flex-1 min-w-0">
-              <p className="text-xs font-semibold text-charcoal-900 truncate">
-                {user?.full_name || user?.email?.split('@')[0]}
-              </p>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-medium bg-primary-200/60 text-primary-900 uppercase tracking-wide">
-                  {user?.role || 'Patient / User'}
-                </span>
-                {user?.age && (
-                  <span className="text-[10px] text-charcoal-500 font-medium">
-                    {user.age} yrs
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Navigation Links */}
-        <nav className="flex-1 px-3 py-1 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = isCurrentActive(item.path, item.exact);
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-medium transition-all ${
-                  isActive
-                    ? 'bg-primary-600 text-white shadow-soft'
-                    : item.highlight
-                    ? 'text-primary-800 bg-primary-50/60 hover:bg-primary-100/80'
-                    : 'text-charcoal-600 hover:bg-slate-100/80 hover:text-charcoal-900'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-white' : item.highlight ? 'text-primary-700' : 'text-charcoal-500'}`} />
-                  <span>{item.label}</span>
-                </div>
-                {item.highlight && !isActive && (
-                  <span className="text-[9px] bg-primary-200 text-primary-900 px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
-                    AI
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Sidebar Footer */}
-        <div className="p-4 border-t border-slate-100 space-y-3">
-          <div className="flex justify-center">
-            <PrototypeBadge />
-          </div>
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-xl transition"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>{t('auth.logout', 'Sign Out')}</span>
-          </button>
-        </div>
+    <div className="min-h-screen bg-paper lg:pl-64">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">{t('common.skip')}</a>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-white lg:flex">
+        <div className="flex h-16 items-center px-5"><Logo to="/app" /></div>
+        {nav}
+        {userBox}
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Navbar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-              className="md:hidden p-2 text-charcoal-600 hover:text-charcoal-900 rounded-lg hover:bg-slate-100"
-              aria-label="Toggle Navigation"
-            >
-              {mobileSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-primary-700 bg-primary-50 px-2.5 py-1 rounded-full border border-primary-100">
-                AI Nutrition Platform
-              </span>
-              <span className="text-xs text-charcoal-400 hidden sm:inline">|</span>
-              <span className="text-xs font-medium text-charcoal-500 hidden sm:inline">
-                ICMR-NIN & FSSAI Reference Standard
-              </span>
+      {drawer && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+          <div className="absolute inset-0 bg-ink/40 animate-fade" onClick={() => setDrawer(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white animate-fade">
+            <div className="flex h-16 items-center justify-between px-5">
+              <Logo to="/app" />
+              <button onClick={() => setDrawer(false)} className="rounded-lg p-2" aria-label={t('common.close')}><X className="h-5 w-5" /></button>
             </div>
-          </div>
+            {nav}
+            {userBox}
+          </aside>
+        </div>
+      )}
 
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:block">
-              <PrototypeBadge />
-            </div>
-            <LanguageSelector />
-            <div className="h-5 w-px bg-slate-200"></div>
-            <Link to="/app/profile" className="flex items-center gap-2 group">
-              <div className="w-8 h-8 rounded-full bg-primary-100 border border-primary-200 text-primary-800 text-xs font-bold flex items-center justify-center transition-transform group-hover:scale-105">
-                {user?.full_name?.charAt(0) || user?.email?.charAt(0).toUpperCase() || 'U'}
-              </div>
-            </Link>
-          </div>
-        </header>
+      <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-white/90 px-4 backdrop-blur sm:px-6">
+        <button className="rounded-lg p-2 lg:hidden" onClick={() => setDrawer(true)} aria-label={t('nav.menu')}><Menu className="h-5 w-5" /></button>
+        <div className="lg:hidden"><Logo to="/app" /></div>
+        <div className="ml-auto flex items-center gap-2">
+          <LanguageSelector />
+          <NavLink to="/app/cart" className="relative rounded-lg p-2 text-ink-soft hover:bg-paper" aria-label={t('nav.cart')}>
+            <ShoppingCart className="h-5 w-5" />
+            {!!cart.data?.count && <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-leaf-700 px-1 text-center text-[11px] font-semibold leading-[18px] text-white">{cart.data.count}</span>}
+          </NavLink>
+        </div>
+      </header>
 
-        {/* Mobile Navigation Drawer */}
-        {mobileSidebarOpen && (
-          <div className="md:hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-sm flex">
-            <div className="w-68 bg-white h-full flex flex-col p-4 shadow-elevated">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <span className="font-bold text-lg text-primary-700">NutriAI</span>
-                <button onClick={() => setMobileSidebarOpen(false)} aria-label="Close menu">
-                  <X className="w-5 h-5 text-charcoal-600" />
-                </button>
-              </div>
-              <nav className="flex-1 py-4 space-y-1 overflow-y-auto">
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = isCurrentActive(item.path, item.exact);
-                  return (
-                    <Link
-                      key={item.path}
-                      to={item.path}
-                      onClick={() => setMobileSidebarOpen(false)}
-                      className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium ${
-                        isActive
-                          ? 'bg-primary-600 text-white shadow-xs'
-                          : 'text-charcoal-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </nav>
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-2 p-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>{t('auth.logout', 'Sign Out')}</span>
-              </button>
-            </div>
-            <div className="flex-1" onClick={() => setMobileSidebarOpen(false)}></div>
-          </div>
-        )}
+      <main id="main" className="px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
+        <div className="page"><Outlet /></div>
+      </main>
 
-        {/* Main Workspace Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-fade-in">
-          <Outlet />
-        </main>
-      </div>
-
-      {/* Floating Chatbot Assistant */}
-      <FloatingAssistantWidget />
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label={t('nav.app')}>
+        {bottom.map((it) => (
+          <NavLink key={it.to} to={it.to} end={it.end}
+            className={({ isActive }) => cn('flex flex-col items-center gap-0.5 py-2 text-[11px]', isActive ? 'font-semibold text-leaf-800' : 'text-ink-muted')}>
+            {it.to === '/app/plan/new'
+              ? <span className="-mt-5 flex h-11 w-11 items-center justify-center rounded-full bg-leaf-700 text-white shadow-pop"><it.icon className="h-5 w-5" /></span>
+              : <it.icon className="h-5 w-5" aria-hidden />}
+            {it.label}
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 };

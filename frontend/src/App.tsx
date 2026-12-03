@@ -1,161 +1,92 @@
 import React, { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/auth';
-
-// Layouts
 import { PublicLayout } from './components/layout/PublicLayout';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { AppLayout } from './components/layout/AppLayout';
+import { PageLoader, Spinner } from './components/ui/Feedback';
+import { Home } from './pages/public/Home';
+import { AboutPage, AnaemiaPage, ContactPage, HowItWorks, LegalPage, NotFound } from './pages/public/InfoPages';
+import { ForgotPasswordPage, LoginPage, RegisterPage } from './pages/auth/AuthPages';
 
-// Public pages
-import { Home } from './features/public/Home';
-import { AnaemiaPage } from './features/public/AnaemiaPage';
-import { ApproachPage } from './features/public/ApproachPage';
-import { ProductsPage } from './features/public/ProductsPage';
-import { AboutPage } from './features/public/AboutPage';
-import { ContactPage } from './features/public/ContactPage';
-import { DisclaimerPage, PrivacyPage, TermsPage } from './features/public/StaticPages';
+// Lazy-load one named export of a page module (keeps each page in its own chunk).
+const lazyNamed = <T, K extends keyof T>(loader: () => Promise<T>, name: K) =>
+  lazy(() => loader().then((m) => ({ default: m[name] as unknown as React.ComponentType<any> })));
 
-// Auth pages
-import { LoginPage } from './features/auth/LoginPage';
-import { RegisterPage } from './features/auth/RegisterPage';
-import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage';
+const Dashboard = lazyNamed(() => import('./pages/app/Dashboard'), 'Dashboard');
+const ReportsPage = lazyNamed(() => import('./pages/app/Reports'), 'ReportsPage');
+const ReportReviewPage = lazyNamed(() => import('./pages/app/Reports'), 'ReportReviewPage');
+const PlanWizard = lazyNamed(() => import('./pages/app/PlanWizard'), 'PlanWizard');
+const ProductsPage = lazyNamed(() => import('./pages/app/Products'), 'ProductsPage');
+const ProductDetailPage = lazyNamed(() => import('./pages/app/Products'), 'ProductDetailPage');
+const ComparePage = lazyNamed(() => import('./pages/app/Products'), 'ComparePage');
+const ProgressPage = lazyNamed(() => import('./pages/app/Progress'), 'ProgressPage');
+const AssistantPage = lazyNamed(() => import('./pages/app/Assistant'), 'AssistantPage');
+const LearnPage = lazyNamed(() => import('./pages/app/Learn'), 'LearnPage');
+const LearnArticlePage = lazyNamed(() => import('./pages/app/Learn'), 'LearnArticlePage');
+const ShopPage = lazyNamed(() => import('./pages/app/Shop'), 'ShopPage');
+const CartPage = lazyNamed(() => import('./pages/app/Shop'), 'CartPage');
+const CheckoutPage = lazyNamed(() => import('./pages/app/Shop'), 'CheckoutPage');
+const OrdersPage = lazyNamed(() => import('./pages/app/Shop'), 'OrdersPage');
+const ProfilePage = lazyNamed(() => import('./pages/app/Account'), 'ProfilePage');
+const SettingsPage = lazyNamed(() => import('./pages/app/Account'), 'SettingsPage');
+const AdminPage = lazyNamed(() => import('./pages/app/Admin'), 'AdminPage');
 
-// App pages
-import { DashboardPage } from './features/app/DashboardPage';
-import { GenerateWizard } from './features/app/GenerateWizard';
-import { ResultsPage } from './features/app/ResultsPage';
-import { ComparePage } from './features/app/ComparePage';
-import { ProfilePage } from './features/app/ProfilePage';
-import { ProgressPage } from './features/app/ProgressPage';
-import { HistoryPage } from './features/app/HistoryPage';
-import { LearnPage, LearnDetailPage } from './features/app/LearnPage';
-import { DetailsPage } from './features/app/DetailsPage';
-import { AssistantPage } from './features/app/AssistantPage';
-import { SettingsPage } from './features/app/SettingsPage';
-import { ShopPage } from './features/app/ShopPage';
-import { CartPage, CheckoutPage, OrdersPage } from './features/app/OrderPages';
-
-// Error boundary
-import { ErrorBoundary } from './components/ui/ErrorBoundary';
-
-// Lazy-loaded admin
-const AdminPortal = lazy(() =>
-  import('./features/admin/AdminPortal').then((m) => ({ default: m.AdminPortal }))
-);
-
-// Loading fallback
-const PageLoader: React.FC = () => (
-  <div className="flex items-center justify-center min-h-[200px]">
-    <div className="w-8 h-8 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-  </div>
-);
-
-// Protected route wrapper
-const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+const RequireAuth: React.FC<{ children: React.ReactNode; staff?: boolean }> = ({ children, staff }) => {
+  const { user, loading } = useAuth();
   const location = useLocation();
-
-  if (isLoading) return <PageLoader />;
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
-  }
-
+  if (loading) return <div className="p-10"><Spinner /></div>;
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (staff && user.role === 'user') return <Navigate to="/app" replace />;
   return <>{children}</>;
 };
 
-// Redirect authenticated users away from auth pages
-const RedirectIfAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
-  if (isLoading) return <PageLoader />;
-  if (isAuthenticated) return <Navigate to="/app" replace />;
-  return <>{children}</>;
+const GuestOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="p-10"><Spinner /></div>;
+  return user ? <Navigate to="/app" replace /> : <>{children}</>;
 };
 
-export const App: React.FC = () => {
-  return (
-    <ErrorBoundary>
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
-          {/* ========== PUBLIC ROUTES ========== */}
-          <Route element={<PublicLayout />}>
-            <Route path="/" element={<Home />} />
-            <Route path="/anaemia" element={<AnaemiaPage />} />
-            <Route path="/approach" element={<ApproachPage />} />
-            <Route path="/products" element={<ProductsPage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/contact" element={<ContactPage />} />
-            <Route path="/disclaimer" element={<DisclaimerPage />} />
-            <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="/terms" element={<TermsPage />} />
-          </Route>
+const S: React.FC<{ children: React.ReactNode }> = ({ children }) => <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 
-          {/* ========== AUTH ROUTES ========== */}
-          <Route
-            element={
-              <RedirectIfAuth>
-                <AuthLayout />
-              </RedirectIfAuth>
-            }
-          >
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          </Route>
-
-          {/* ========== PROTECTED APP ROUTES ========== */}
-          <Route
-            path="/app"
-            element={
-              <RequireAuth>
-                <AppLayout />
-              </RequireAuth>
-            }
-          >
-            <Route index element={<DashboardPage />} />
-            <Route path="generate" element={<GenerateWizard />} />
-            <Route path="progress" element={<ProgressPage />} />
-            <Route path="history" element={<HistoryPage />} />
-            <Route path="cart" element={<CartPage />} />
-            <Route path="details" element={<DetailsPage />} />
-            <Route path="profile" element={<ProfilePage />} />
-            <Route path="results" element={<ResultsPage />} />
-            <Route path="compare" element={<ComparePage />} />
-            <Route path="learn" element={<DetailsPage />} />
-            <Route path="learn/:moduleId" element={<LearnDetailPage />} />
-            <Route path="assistant" element={<AssistantPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="shop" element={<CartPage />} />
-            <Route path="checkout" element={<CheckoutPage />} />
-            <Route path="orders" element={<OrdersPage />} />
-            <Route
-              path="admin"
-              element={
-                <Suspense fallback={<PageLoader />}>
-                  <AdminPortal />
-                </Suspense>
-              }
-            />
-          </Route>
-
-          {/* ========== CATCH-ALL ========== */}
-          <Route
-            path="*"
-            element={
-              <div className="flex flex-col items-center justify-center min-h-screen gap-4 text-center px-4">
-                <div className="text-6xl font-black text-gray-200">404</div>
-                <h2 className="text-xl font-bold text-gray-900">Page Not Found</h2>
-                <p className="text-sm text-gray-500 max-w-sm">The page you're looking for doesn't exist or has been moved.</p>
-                <a href="/" className="text-sm text-primary-600 font-semibold hover:underline">
-                  Return to NutriAI Home
-                </a>
-              </div>
-            }
-          />
-        </Routes>
-      </Suspense>
-    </ErrorBoundary>
-  );
-};
-
+export const App: React.FC = () => (
+  <Routes>
+    <Route element={<PublicLayout />}>
+      <Route path="/" element={<Home />} />
+      <Route path="/how-it-works" element={<HowItWorks />} />
+      <Route path="/anaemia" element={<AnaemiaPage />} />
+      <Route path="/about" element={<AboutPage />} />
+      <Route path="/contact" element={<ContactPage />} />
+      <Route path="/disclaimer" element={<LegalPage kind="disclaimer" />} />
+      <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+      <Route path="/terms" element={<LegalPage kind="terms" />} />
+      <Route path="*" element={<NotFound />} />
+    </Route>
+    <Route element={<GuestOnly><AuthLayout /></GuestOnly>}>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    </Route>
+    <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
+      <Route index element={<S><Dashboard /></S>} />
+      <Route path="reports" element={<S><ReportsPage /></S>} />
+      <Route path="reports/:id" element={<S><ReportReviewPage /></S>} />
+      <Route path="plan/new" element={<S><PlanWizard /></S>} />
+      <Route path="products" element={<S><ProductsPage /></S>} />
+      <Route path="products/compare" element={<S><ComparePage /></S>} />
+      <Route path="products/:id" element={<S><ProductDetailPage /></S>} />
+      <Route path="progress" element={<S><ProgressPage /></S>} />
+      <Route path="assistant" element={<S><AssistantPage /></S>} />
+      <Route path="learn" element={<S><LearnPage /></S>} />
+      <Route path="learn/:slug" element={<S><LearnArticlePage /></S>} />
+      <Route path="shop" element={<S><ShopPage /></S>} />
+      <Route path="cart" element={<S><CartPage /></S>} />
+      <Route path="checkout" element={<S><CheckoutPage /></S>} />
+      <Route path="orders" element={<S><OrdersPage /></S>} />
+      <Route path="profile" element={<S><ProfilePage /></S>} />
+      <Route path="settings" element={<S><SettingsPage /></S>} />
+      <Route path="admin" element={<RequireAuth staff><S><AdminPage /></S></RequireAuth>} />
+      <Route path="*" element={<Navigate to="/app" replace />} />
+    </Route>
+  </Routes>
+);

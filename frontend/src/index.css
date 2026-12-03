@@ -1,69 +1,22 @@
-/* Google Fonts — must precede all @tailwind directives */
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  html {
-    font-family: 'Plus Jakarta Sans', 'Noto Sans', system-ui, -apple-system, sans-serif;
-    font-size: 16px;
-    scroll-behavior: smooth;
-    color: #0F172A;
-    background-color: #F8FAF8;
-  }
-
-  body {
-    @apply antialiased text-charcoal-900 bg-background-subtle;
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-
-  /* Language-specific fonts applied by body class (see i18n.ts) */
-  body.font-tamil { font-family: 'Noto Sans Tamil', 'Noto Sans', sans-serif; }
-  body.font-hindi { font-family: 'Noto Sans Devanagari', 'Noto Sans', sans-serif; }
-  body.font-telugu { font-family: 'Noto Sans Telugu', 'Noto Sans', sans-serif; }
-  body.font-malayalam { font-family: 'Noto Sans Malayalam', 'Noto Sans', sans-serif; }
-
-  /* Minimum 44px touch targets */
-  button,
-  [role="button"],
-  select {
-    min-height: 44px;
-  }
-
-  /* Visible focus rings for keyboard accessibility (WCAG 2.2 AA) */
-  *:focus-visible {
-    @apply outline-none ring-2 ring-primary-600 ring-offset-2 ring-offset-white;
-  }
-
-  /* Respect prefers-reduced-motion */
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-paper font-sans text-ink antialiased; font-size: 15px; line-height: 1.6; }
+  h1, h2, h3 { @apply font-display text-ink; letter-spacing: -0.015em; }
+  :lang(ta) h1, :lang(ta) h2, :lang(ta) h3, :lang(hi) h1, :lang(hi) h2, :lang(hi) h3,
+  :lang(te) h1, :lang(te) h2, :lang(te) h3, :lang(ml) h1, :lang(ml) h2, :lang(ml) h3 { @apply font-sans; letter-spacing: 0; }
+  *:focus-visible { @apply outline-none ring-2 ring-leaf-500 ring-offset-2 ring-offset-white; }
+  ::selection { @apply bg-leaf-100; }
   @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 }
 
-@layer utilities {
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-
-  .glass-card {
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(22, 101, 52, 0.08);
-  }
+@layer components {
+  .page { @apply mx-auto w-full max-w-6xl; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .prose-nut p { @apply mb-3 leading-7 text-ink-soft; }
 }

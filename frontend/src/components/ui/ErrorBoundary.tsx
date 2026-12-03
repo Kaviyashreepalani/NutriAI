@@ -1,48 +1,27 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import React from 'react';
 
-interface Props {
-  children: ReactNode;
-  fallback?: ReactNode;
-}
+interface State { error: Error | null }
 
-interface State {
-  hasError: boolean;
-  error?: Error;
-}
-
-export class ErrorBoundary extends Component<Props, State> {
-  public state: State = { hasError: false };
-
-  public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
+  state: State = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
   }
-
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Uncaught component error:', error, errorInfo);
+  componentDidCatch(error: Error) {
+    console.error(error);
   }
-
-  public render() {
-    if (this.state.hasError) {
-      if (this.props.fallback) return this.props.fallback;
-
+  render() {
+    if (this.state.error) {
       return (
-        <div className="min-h-[300px] flex items-center justify-center p-6">
-          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 max-w-md text-center shadow-sm">
-            <h3 className="text-base font-semibold text-rose-900 mb-2">Something went wrong</h3>
-            <p className="text-sm text-rose-700 mb-4">
-              An unexpected error occurred. Please reload the page and try again.
-            </p>
-            <button
-              onClick={() => window.location.reload()}
-              className="px-4 py-2 bg-rose-600 text-white rounded-lg text-sm font-medium hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500"
-            >
-              Reload Page
-            </button>
+        <div className="flex min-h-screen items-center justify-center bg-paper p-6">
+          <div className="max-w-md rounded-2xl border border-line bg-white p-8 text-center">
+            <h1 className="text-xl font-bold">Something went wrong</h1>
+            <p className="mt-2 text-sm text-ink-soft">The page hit an unexpected error. Reloading usually fixes it.</p>
+            <button onClick={() => window.location.reload()} className="mt-6 h-11 rounded-xl bg-leaf-700 px-5 text-sm font-semibold text-white">Reload page</button>
           </div>
         </div>
       );
     }
-
     return this.props.children;
   }
 }

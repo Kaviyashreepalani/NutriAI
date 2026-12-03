@@ -7,8 +7,6 @@ Create Date: 2026-11-06 12:00:00.000000
 """
 from typing import Sequence, Union
 from alembic import op
-import sqlalchemy as sa
-from sqlalchemy.dialects import postgresql
 
 revision: str = '001_initial_schema'
 down_revision: Union[str, None] = None
@@ -25,7 +23,6 @@ def upgrade() -> None:
 
     # Tables are created via SQLAlchemy metadata
     from app.db.session import Base
-    import app.db.models
     bind = op.get_bind()
     Base.metadata.create_all(bind=bind)
 
@@ -59,7 +56,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     from app.db.session import Base
-    import app.db.models
     bind = op.get_bind()
     Base.metadata.drop_all(bind=bind)
 
