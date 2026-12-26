@@ -72,3 +72,18 @@ def test_low_budget_is_explained():
 
 def test_allergen_aliases():
     assert normalize_allergens(["Peanuts", "groundnut", "tree nuts", "Milk", "soya"]) == ["peanut", "tree_nut", "dairy", "soy"]
+
+
+@pytest.mark.parametrize("slug", list(CATS))
+def test_labels_match_the_final_numbers(slug):
+    by = {o["strategy"]: o for o in run_pipeline(INGREDIENTS, CATS[slug], TARGETS, "vegetarian", [], 30)["options"]}
+    assert min(by.values(), key=lambda o: o["validation"]["cost_per_serving_inr"]) is by["budget"]
+    if "absorption" in by:
+        assert by["absorption"]["bioavailability"]["absorbable_iron_mg"] == max(o["bioavailability"]["absorbable_iron_mg"] for o in by.values())
+
+
+def test_iron_is_raised_as_far_as_the_format_allows():
+    r = run_pipeline(INGREDIENTS, CATS["laddoos"], TARGETS, "vegetarian", [], 30)
+    assert r["targets"]["iron_min_mg"] > TARGETS["iron_min_mg"]
+    low = {**TARGETS, "iron_dampened": True}
+    assert run_pipeline(INGREDIENTS, CATS["laddoos"], low, "vegetarian", [], 30)["targets"] == low

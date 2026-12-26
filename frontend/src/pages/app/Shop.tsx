@@ -39,7 +39,7 @@ export const ShopPage: React.FC = () => {
   const list = (data || []).filter((p) => (tab === 'catalog' ? p.is_catalog : !p.is_catalog));
   return (
     <div>
-      <PageHeader title={t('shop.title')} description={t('shop.subtitle')} actions={<ButtonLink to="/app/cart" variant="secondary">{t('nav.cart')}</ButtonLink>} />
+      <PageHeader title={t('shop.title')} description={t('shop.subtitle')} />
       <DemoNote />
       <Tabs className="mb-6" value={tab} onChange={setTab} tabs={[{ id: 'catalog', label: t('shop.catalog') }, { id: 'mine', label: t('shop.mine') }]} />
       {isLoading ? <PageLoader /> : !list.length ? (

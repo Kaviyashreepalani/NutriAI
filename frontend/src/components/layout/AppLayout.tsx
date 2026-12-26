@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   LayoutDashboard, FileHeart, Sparkles, Package, LineChart, MessageCircle, BookOpen, ShoppingBag, ShoppingCart,
-  Receipt, UserRound, Settings, ShieldCheck, LogOut, Menu, X, Plus,
+  Receipt, UserRound, Settings, ShieldCheck, Sun, LogOut, Menu, X, Plus,
 } from 'lucide-react';
 import { Logo } from '../domain/Logo';
 import { LanguageSelector } from '../domain/LanguageSelector';
 import { useAuth } from '../../lib/auth';
 import { api } from '../../lib/api';
 import type { CartView } from '../../lib/types';
+import { PageBoundary } from '../ui/PageBoundary';
 import { cn } from '../../lib/format';
 
 interface Item { to: string; label: string; icon: React.ElementType; end?: boolean; badge?: number }
@@ -24,12 +25,20 @@ export const AppLayout: React.FC = () => {
   const cart = useQuery({ queryKey: ['cart'], queryFn: async () => (await api.get<CartView>('/cart')).data, staleTime: 30_000 });
 
   React.useEffect(() => setDrawer(false), [location.pathname]);
+  React.useEffect(() => {
+    if (!drawer) return undefined;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setDrawer(false);
+    window.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+  }, [drawer]);
 
   const groups: { title: string; items: Item[] }[] = [
     { title: t('nav.group.overview'), items: [{ to: '/app', label: t('nav.dashboard'), icon: LayoutDashboard, end: true }] },
     { title: t('nav.group.check'), items: [{ to: '/app/reports', label: t('nav.reports'), icon: FileHeart }] },
     { title: t('nav.group.create'), items: [
       { to: '/app/plan/new', label: t('nav.new_plan'), icon: Sparkles },
+      { to: '/app/vitamin-d', label: t('nav.vitamin_d_design'), icon: Sun },
       { to: '/app/products', label: t('nav.products'), icon: Package },
     ] },
     { title: t('nav.group.follow'), items: [{ to: '/app/progress', label: t('nav.progress'), icon: LineChart }] },
@@ -39,7 +48,6 @@ export const AppLayout: React.FC = () => {
     ] },
     { title: t('nav.group.shop'), items: [
       { to: '/app/shop', label: t('nav.shop'), icon: ShoppingBag },
-      { to: '/app/cart', label: t('nav.cart'), icon: ShoppingCart, badge: cart.data?.count },
       { to: '/app/orders', label: t('nav.orders'), icon: Receipt },
     ] },
     { title: t('nav.group.account'), items: [
@@ -55,14 +63,14 @@ export const AppLayout: React.FC = () => {
   };
 
   const nav = (
-    <nav aria-label={t('nav.app')} className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+    <nav aria-label={t('nav.app')} className="flex-1 space-y-3.5 overflow-y-auto px-3 py-3">
       {groups.map((g) => (
         <div key={g.title}>
-          <p className="px-3 pb-1 text-xs font-medium text-ink-faint">{g.title}</p>
+          <p className="px-3 pb-1 text-xs font-medium text-leaf-200/70">{g.title}</p>
           {g.items.map((it) => (
             <NavLink key={it.to} to={it.to} end={it.end}
-              className={({ isActive }) => cn('flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors',
-                isActive ? 'bg-leaf-50 font-semibold text-leaf-800' : 'text-ink-soft hover:bg-paper hover:text-ink')}>
+              className={({ isActive }) => cn('flex items-center gap-3 rounded-xl px-3 py-[7px] text-sm transition-colors',
+                isActive ? 'bg-white/[0.12] font-semibold text-white' : 'text-leaf-100 hover:bg-white/[0.06] hover:text-white')}>
               <it.icon className="h-[18px] w-[18px]" aria-hidden />
               <span className="flex-1">{it.label}</span>
               {!!it.badge && <span className="rounded-full bg-leaf-700 px-1.5 text-xs font-semibold text-white">{it.badge}</span>}
@@ -74,14 +82,14 @@ export const AppLayout: React.FC = () => {
   );
 
   const userBox = (
-    <div className="border-t border-line p-3">
+    <div className="border-t border-white/10 p-3">
       <div className="flex items-center gap-3 rounded-xl px-2 py-2">
         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-leaf-100 font-semibold text-leaf-800">{user?.full_name?.[0] ?? '?'}</div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{user?.full_name}</p>
-          <p className="truncate text-xs text-ink-muted">{user?.email}</p>
+          <p className="truncate text-sm font-semibold text-white">{user?.full_name}</p>
+          <p className="truncate text-xs text-leaf-200">{user?.email}</p>
         </div>
-        <button onClick={signOut} className="rounded-lg p-2 text-ink-muted hover:bg-paper hover:text-ink" aria-label={t('auth.sign_out')} title={t('auth.sign_out')}>
+        <button onClick={signOut} className="rounded-lg p-2 text-leaf-200 hover:bg-white/10 hover:text-white" aria-label={t('auth.sign_out')} title={t('auth.sign_out')}>
           <LogOut className="h-4 w-4" />
         </button>
       </div>
@@ -99,8 +107,8 @@ export const AppLayout: React.FC = () => {
   return (
     <div className="min-h-screen bg-paper lg:pl-64">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">{t('common.skip')}</a>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-white lg:flex">
-        <div className="flex h-16 items-center px-5"><Logo to="/app" /></div>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-leaf-900 lg:flex">
+        <div className="flex h-16 items-center px-5"><Logo to="/app" light /></div>
         {nav}
         {userBox}
       </aside>
@@ -108,10 +116,10 @@ export const AppLayout: React.FC = () => {
       {drawer && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
           <div className="absolute inset-0 bg-ink/40 animate-fade" onClick={() => setDrawer(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white animate-fade">
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-leaf-900 animate-fade">
             <div className="flex h-16 items-center justify-between px-5">
-              <Logo to="/app" />
-              <button onClick={() => setDrawer(false)} className="rounded-lg p-2" aria-label={t('common.close')}><X className="h-5 w-5" /></button>
+              <Logo to="/app" light />
+              <button onClick={() => setDrawer(false)} className="rounded-lg p-2 text-white" aria-label={t('common.close')}><X className="h-5 w-5" /></button>
             </div>
             {nav}
             {userBox}
@@ -132,7 +140,7 @@ export const AppLayout: React.FC = () => {
       </header>
 
       <main id="main" className="px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
-        <div className="page"><Outlet /></div>
+        <div className="page"><PageBoundary page={location.pathname}><Outlet /></PageBoundary></div>
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label={t('nav.app')}>

@@ -45,7 +45,7 @@ async def dashboard(current_user: models.User = Depends(get_current_user), db: A
     }
     activity = []
     for r in (await db.execute(select(models.AuditLog).where(models.AuditLog.user_id == current_user.id,
-              models.AuditLog.action.in_(["report_upload", "formulation_generated", "order_placed", "register"]))
+              models.AuditLog.action.in_(["report_upload", "formulation_generated", "vitamin_d_design", "order_placed", "register"]))
               .order_by(desc(models.AuditLog.created_at)).limit(6))).scalars().all():
         activity.append({"action": r.action, "at": iso(r.created_at), "details": r.details or {}})
     progress = await progress_overview(current_user, db)
@@ -69,7 +69,8 @@ async def export_data(current_user: models.User = Depends(get_current_user), db:
     for key, model in (("profile", models.UserProfile), ("consents", models.Consent), ("dietary_preferences", models.DietaryPreference),
                        ("allergies", models.Allergy), ("measurements", models.PhysicalMeasurement), ("reports", models.UploadedReport),
                        ("lab_results", models.ExtractedLabResult), ("assessments", models.NutritionalAssessment),
-                       ("recommendations", models.GeneratedRecommendation), ("orders", models.Order), ("consumption_logs", models.ConsumptionLog)):
+                       ("recommendations", models.GeneratedRecommendation), ("orders", models.Order), ("consumption_logs", models.ConsumptionLog),
+                       ("vitamin_d_designs", models.VitaminDDesign)):
         items = (await db.execute(rows(model, model.user_id == current_user.id))).scalars().all()
         out[key] = [{c.name: getattr(i, c.name) for c in i.__table__.columns if not c.name.endswith("_encrypted") and c.name != "password_hash"} for i in items]
     body = json.dumps(out, default=str, ensure_ascii=False, indent=2)

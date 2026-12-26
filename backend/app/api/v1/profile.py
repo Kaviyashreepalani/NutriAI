@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.db.models as models
 from app.api.deps import get_current_user
 from app.api.serializers import iso, num, user_session
+from app.core.errors import BadRequestException
 from app.db.session import get_db
 from app.services.formulation.candidates import CANONICAL_ALLERGENS, normalize_allergens
 
@@ -130,6 +131,10 @@ async def list_measurements(current_user: models.User = Depends(get_current_user
 @router.post("/measurements", status_code=201)
 async def add_measurement(payload: MeasurementCreate, current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     bmi = payload.weight_kg / ((payload.height_cm / 100) ** 2)
+    if not 8 <= bmi <= 80:
+        raise BadRequestException("MEASUREMENT_IMPLAUSIBLE", "This height and weight don't fit together. Please check both.")
+    if payload.measured_on and not date.today() - timedelta(days=3650) <= payload.measured_on <= date.today():
+        raise BadRequestException("INVALID_DATE", "Please choose a date in the last ten years.")
     m = models.PhysicalMeasurement(user_id=current_user.id, measured_on=payload.measured_on or date.today(),
                                    height_cm=payload.height_cm, weight_kg=payload.weight_kg, bmi=round(bmi, 2))
     db.add(m)

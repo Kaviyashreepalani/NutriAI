@@ -29,7 +29,7 @@ export const ProductsPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title={t('products.title')} description={t('products.subtitle')} actions={<ButtonLink to="/app/plan/new" icon={<Sparkles className="h-4 w-4" />}>{t('dashboard.new_plan')}</ButtonLink>} />
+      <PageHeader title={t('products.title')} description={t('products.subtitle')} actions={!!data?.length && <ButtonLink to="/app/plan/new" icon={<Sparkles className="h-4 w-4" />}>{t('dashboard.new_plan')}</ButtonLink>} />
       <Tabs className="mb-6" value={tab} onChange={setTab} tabs={[{ id: 'all', label: t('products.all') }, { id: 'saved', label: t('products.saved') }]} />
       {isLoading ? <PageLoader /> : !data?.length ? (
         <EmptyState icon={Package} title={tab === 'saved' ? t('products.empty_saved') : t('products.empty_title')} action={tab === 'all' && <ButtonLink to="/app/plan/new">{t('dashboard.new_plan')}</ButtonLink>}>

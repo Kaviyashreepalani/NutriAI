@@ -247,4 +247,45 @@ EDUCATION_MODULES_SEED += [
         "translation_review_status": {"en": "draft", "ta": "machine_draft", "hi": "machine_draft", "te": "machine_draft", "ml": "machine_draft"},
         "references_list": ["World Health Organization. Serum and red blood cell folate concentrations for assessing folate status in populations. 2015."],
     },
+    {
+        "slug": "vitamin-d-basics",
+        "category": "clinical_basics",
+        "keywords": ["vitamin d", "vit d", "sunlight", "sun", "bone", "calcium", "d3", "cholecalciferol", "rickets", "25-oh"],
+        "title": {"en": "Vitamin D: sunlight, food and tablets", "ta": "வைட்டமின் D: சூரிய ஒளி, உணவு, மாத்திரைகள்",
+                  "hi": "विटामिन D: धूप, भोजन और गोलियाँ", "te": "విటమిన్ D: సూర్యరశ్మి, ఆహారం, మాత్రలు",
+                  "ml": "വിറ്റാമിൻ D: സൂര്യപ്രകാശം, ഭക്ഷണം, ഗുളികകൾ"},
+        "body": {
+            "en": ("Vitamin D helps the body absorb calcium and keeps bones and muscles strong. The skin makes it in sunlight; few everyday "
+                   "Indian foods contain much of it. ICMR-NIN 2020 recommends 600 IU (15 micrograms) a day from the age of 1 year.\n\n"
+                   "A blood test called 25-hydroxy vitamin D shows your level. Below 12 ng/mL is deficient and 20 ng/mL or more is adequate.\n\n"
+                   "Fortified food helps maintain daily intake. Deficiency is treated with medicine prescribed by a doctor. High-dose sachets "
+                   "and capsules are medicines, never food ingredients, and too much vitamin D can raise blood calcium. People with kidney "
+                   "disease, kidney stones or high calcium should ask a doctor first."),
+            "ta": ("வைட்டமின் D உடல் கால்சியத்தை உறிஞ்ச உதவி, எலும்புகளையும் தசைகளையும் வலுவாக வைக்கிறது. சூரிய ஒளியில் தோல் இதை உருவாக்குகிறது; "
+                   "அன்றாட இந்திய உணவுகளில் இது குறைவு. 1 வயது முதல் தினமும் 600 IU (15 மைக்ரோகிராம்) என ICMR-NIN 2020 பரிந்துரைக்கிறது.\n\n"
+                   "25-ஹைட்ராக்ஸி வைட்டமின் D இரத்தப் பரிசோதனை உங்கள் அளவைக் காட்டும். 12 ng/mL-க்குக் கீழ் குறைபாடு; 20 ng/mL அல்லது மேல் போதுமானது.\n\n"
+                   "செறிவூட்டிய உணவு தினசரி அளவைப் பராமரிக்க உதவும். குறைபாட்டிற்கு மருத்துவர் பரிந்துரைக்கும் மருந்து தேவை. சிறுநீரக நோய், சிறுநீரகக் கல் "
+                   "அல்லது அதிக கால்சியம் உள்ளவர்கள் முதலில் மருத்துவரைக் கேட்க வேண்டும்."),
+            "hi": ("विटामिन D शरीर को कैल्शियम सोखने में मदद करता है और हड्डियों व मांसपेशियों को मज़बूत रखता है। त्वचा इसे धूप में बनाती है; रोज़ के भारतीय "
+                   "भोजन में यह कम होता है। ICMR-NIN 2020 के अनुसार 1 वर्ष की उम्र से रोज़ 600 IU (15 माइक्रोग्राम) चाहिए।\n\n"
+                   "25-हाइड्रॉक्सी विटामिन D की रक्त जाँच आपका स्तर बताती है। 12 ng/mL से कम कमी है और 20 ng/mL या ज़्यादा पर्याप्त है।\n\n"
+                   "फोर्टिफ़ाइड भोजन रोज़ की मात्रा बनाए रखने में मदद करता है। कमी का इलाज डॉक्टर की लिखी दवा से होता है। गुर्दे की बीमारी, पथरी या ज़्यादा "
+                   "कैल्शियम वाले लोग पहले डॉक्टर से पूछें।"),
+            "te": ("విటమిన్ D శరీరం కాల్షియంను గ్రహించడానికి సహాయపడి, ఎముకలు, కండరాలను బలంగా ఉంచుతుంది. చర్మం సూర్యరశ్మిలో దీన్ని తయారు చేస్తుంది; "
+                   "రోజువారీ భారతీయ ఆహారాల్లో ఇది తక్కువ. 1 సంవత్సరం వయసు నుండి రోజుకు 600 IU (15 మైక్రోగ్రాములు) అని ICMR-NIN 2020 సిఫార్సు చేస్తుంది.\n\n"
+                   "25-హైడ్రాక్సీ విటమిన్ D రక్త పరీక్ష మీ స్థాయిని చూపిస్తుంది. 12 ng/mL కంటే తక్కువ లోపం; 20 ng/mL లేదా ఎక్కువ సరిపోతుంది.\n\n"
+                   "ఫోర్టిఫైడ్ ఆహారం రోజువారీ పరిమాణాన్ని కొనసాగించడానికి సహాయపడుతుంది. లోపానికి డాక్టర్ సూచించిన మందు అవసరం. కిడ్నీ వ్యాధి, రాళ్లు లేదా "
+                   "అధిక కాల్షియం ఉన్నవారు ముందు డాక్టర్‌ను అడగాలి."),
+            "ml": ("വിറ്റാമിൻ D ശരീരത്തെ കാൽസ്യം ആഗിരണം ചെയ്യാൻ സഹായിക്കുകയും എല്ലുകളും പേശികളും ബലമുള്ളതാക്കുകയും ചെയ്യുന്നു. സൂര്യപ്രകാശത്തിൽ ചർമ്മം ഇത് "
+                   "ഉണ്ടാക്കുന്നു; ദൈനംദിന ഇന്ത്യൻ ഭക്ഷണങ്ങളിൽ ഇത് കുറവാണ്. 1 വയസ്സ് മുതൽ ദിവസം 600 IU (15 മൈക്രോഗ്രാം) ICMR-NIN 2020 ശുപാർശ ചെയ്യുന്നു.\n\n"
+                   "25-ഹൈഡ്രോക്സി വിറ്റാമിൻ D രക്തപരിശോധന നിങ്ങളുടെ നില കാണിക്കും. 12 ng/mL-ൽ താഴെ കുറവാണ്; 20 ng/mL അല്ലെങ്കിൽ കൂടുതൽ മതിയായതാണ്.\n\n"
+                   "ഫോർട്ടിഫൈഡ് ഭക്ഷണം ദൈനംദിന അളവ് നിലനിർത്താൻ സഹായിക്കും. കുറവിന് ഡോക്ടർ നിർദ്ദേശിക്കുന്ന മരുന്ന് വേണം. വൃക്കരോഗം, കല്ല്, ഉയർന്ന കാൽസ്യം "
+                   "എന്നിവയുള്ളവർ ആദ്യം ഡോക്ടറോട് ചോദിക്കണം."),
+        },
+        "status": "published",
+        "translation_review_status": {"en": "draft", "ta": "machine_draft", "hi": "machine_draft", "te": "machine_draft", "ml": "machine_draft"},
+        "references_list": ["ICMR-NIN. Nutrient Requirements for Indians: RDA and EAR. 2020.",
+                            "Indian Academy of Pediatrics. Revised guidelines on prevention and treatment of vitamin D deficiency and rickets. 2021.",
+                            "National Academies (IOM). Dietary Reference Intakes for Calcium and Vitamin D. 2011."],
+    },
 ]

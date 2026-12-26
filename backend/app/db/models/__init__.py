@@ -19,6 +19,7 @@ from app.db.models.content import EducationalContent, ReferenceCatalog, Statisti
 from app.db.models.audit import AuditLog
 from app.db.models.indb import INDBRecipe, INDBRecipeIngredient, NutrientRetentionFactor, HouseholdUnitConversion
 from app.db.models.clinical import BioavailabilityStudy, FoodFortificationStandard, ValidationProtocol
+from app.db.models.vitamin_d import VitaminDDesign
 
 __all__ = [
     "UUIDMixin",
@@ -68,5 +69,6 @@ __all__ = [
     "BioavailabilityStudy",
     "FoodFortificationStandard",
     "ValidationProtocol",
+    "VitaminDDesign",
 ]
 

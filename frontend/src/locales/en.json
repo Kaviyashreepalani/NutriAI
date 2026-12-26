@@ -1,6 +1,6 @@
 {
   "about": {
-    "data_body": "Clinical thresholds: WHO 2024 haemoglobin guideline and WHO 2020 ferritin guideline. Nutrient targets: ICMR-NIN 2020 Recommended Dietary Allowances. Ingredients: draft profiles based on the Indian Food Composition Tables 2017. Prevalence figures: NFHS-5.",
+    "data_body": "Clinical thresholds: WHO 2024 haemoglobin guideline and WHO 2020 ferritin guideline. Nutrient targets: ICMR-NIN 2020 Recommended Dietary Allowances. Ingredients: Indian Food Composition Tables 2017 (ICMR-NIN), with USDA values for foods it does not list. Prevalence figures: NFHS-5 for anaemia, CNNS 2016–18 for vitamin D.",
     "data_title": "Data and methods",
     "lead": "A final-year engineering project from Rajalakshmi Institute of Technology, Chennai.",
     "status_body": "NutriAI is a research prototype aligned with the ICMR–Gates Foundation challenge on nutrient-dense food products for adolescent girls and women. It has not been clinically validated.",
@@ -13,7 +13,8 @@
     "formulation_generated": "Created {{options}} recipes",
     "order_placed": "Placed a demo order",
     "register": "Created your account",
-    "report_upload": "Uploaded a blood report"
+    "report_upload": "Uploaded a blood report",
+    "vitamin_d_design": "Designed a vitamin D food"
   },
   "admin": {
     "action": "Action",
@@ -69,18 +70,40 @@
     "what_title": "What is anaemia?"
   },
   "assistant": {
+    "best_in": "Highest in {{nutrient}}, per 100 g",
+    "copied": "Copied",
+    "copy": "Copy",
+    "delete_chat": "Delete this chat",
     "empty_body": "Answers use your own results and reviewed articles. NutriAI never gives medicine doses.",
     "empty_title": "What would you like to know?",
+    "history": "Past chats",
+    "history_empty": "Your chats will appear here.",
     "listen": "Read aloud",
     "mic": "Speak your question",
     "mic_stop": "Stop listening",
+    "new_chat": "New chat",
     "no_ai": "AI isn't set up on this server, so answers come from NutriAI's reviewed articles.",
+    "no_voice": "This device has no voice for this language.",
+    "per_day": "Your daily need",
     "placeholder": "Type your question",
     "q1": "Which foods are rich in iron?",
     "q2": "Does tea reduce iron absorption?",
     "q3": "Why was my recipe chosen?",
     "q4": "When should I see a doctor?",
+    "s": {
+      "calcium_foods": "Which foods are rich in calcium?",
+      "compare": "Compare ragi and bajra",
+      "doctor": "When should I see a doctor?",
+      "iron_foods": "Which foods are rich in iron?",
+      "needs": "How much iron do I need each day?",
+      "progress": "How is my progress?",
+      "recipe": "Why was my recipe chosen?",
+      "results": "Explain my latest results",
+      "tea": "Does tea reduce iron absorption?",
+      "vitd": "How much vitamin D do I need each day?"
+    },
     "send": "Send",
+    "servings": "{{done}} of {{total}} servings",
     "stop": "Stop reading",
     "subtitle": "Questions about anaemia, food and your results, answered in your language.",
     "thinking": "Thinking…",
@@ -217,6 +240,7 @@
     "activity": "Recent activity",
     "afternoon": "Good afternoon",
     "evening": "Good evening",
+    "example_title": "What your recipe will look like",
     "guardian_missing": "Guardian consent is missing",
     "guardian_missing_body": "Ask a parent or guardian to give consent from your profile before using NutriAI.",
     "health_title": "Latest check",
@@ -232,6 +256,7 @@
     "onb_title": "Get set up",
     "onb_track": "Start tracking",
     "product_title": "Latest recipe",
+    "recipe_title": "Your latest recipe",
     "subtitle": "Here's where your food plan stands.",
     "today_title": "Today"
   },
@@ -247,6 +272,8 @@
       "AGE_OUT_OF_SCOPE": "NutriAI is designed for girls and women aged 10 and above.",
       "BUDGET_TOO_LOW": "Your budget is too low for this format. Try a higher budget or another format.",
       "CONSENT_REQUIRED": "Please accept both consents to continue.",
+      "DEMO_ACCOUNT": "The password of a shared demo account can't be changed.",
+      "DOSE_NOT_ALLOWED": "This dose isn't available for this age.",
       "EMPTY_CART": "Your cart is empty.",
       "FILE_EMPTY": "This file is empty.",
       "FILE_TOO_LARGE": "This file is larger than 10 MB. Please upload a smaller file or a photo.",
@@ -257,6 +284,7 @@
       "INFEASIBLE": "No safe recipe fits these choices. Try another format or budget.",
       "INVALID_FILE_TYPE": "Only PDF, JPG, PNG or WEBP files can be uploaded.",
       "IRON_TARGET_UNREACHABLE": "Your allowed ingredients can't reach the iron target in this format. Try another format or fewer exclusions.",
+      "MEASUREMENT_IMPLAUSIBLE": "This height and weight don't fit together. Please check both.",
       "NETWORK": "Can't reach the NutriAI server. Check that it is running and try again.",
       "NO_CANDIDATES": "No ingredients are left after your allergies and diet. Try another format.",
       "NO_VALUES": "Add at least your haemoglobin value before confirming.",
@@ -265,17 +293,27 @@
       "RESOURCE_CONFLICT": "An account with this email already exists. Please sign in.",
       "REVIEW_PENDING": "Please check the highlighted values first.",
       "SAFETY_GATE_BLOCKED": "Your results need a doctor's review before any food product is suggested.",
+      "SAME_PASSWORD": "Choose a password you are not using now.",
       "UNAUTHORIZED": "Incorrect email or password.",
       "UNKNOWN_UNIT": "This unit is not recognised for this test.",
       "VALIDATION_ERROR": "Some details are missing or not valid. Please check the form.",
-      "VITAMIN_C_UNREACHABLE": "There isn't enough vitamin C among your allowed ingredients for this format. Try another format."
+      "VITAMIN_C_UNREACHABLE": "There isn't enough vitamin C among your allowed ingredients for this format. Try another format.",
+      "VITD_BUDGET": "Your budget is too low for this recipe. Try a higher budget or another format.",
+      "VITD_FORMAT_AGE": "Laddoos are a choking risk for children under 4. Choose a shake or a fruit drink.",
+      "VITD_NO_RECIPE": "No recipe in this format meets every limit with these exclusions. Try another format.",
+      "VITD_SAFETY_BLOCKED": "A doctor should review these answers before any vitamin D product is used.",
+      "WRONG_PASSWORD": "Your current password is not correct."
     },
     "generic": "Something went wrong. Please try again.",
-    "network": "Can't reach the NutriAI server. Check that it is running and try again."
+    "network": "Can't reach the NutriAI server. Check that it is running and try again.",
+    "page_body": "Your data is safe. Check your connection and try again.",
+    "page_title": "This page could not load",
+    "try_again": "Try again"
   },
   "findings": {
     "AGE_SCOPE": "NutriAI is designed only for girls and women aged 10–49 years.",
     "B12_LOW": "Vitamin B12 {{value}} pg/mL is low. Plant foods have almost no B12, so a doctor may advise a supplement.",
+    "CALCIUM_HIGH": "Blood calcium {{value}} mg/dL is above {{threshold}} mg/dL. See a doctor before taking calcium or vitamin D.",
     "CRP_INFLAMMATION": "CRP {{value}} mg/L suggests inflammation or infection, which also affects ferritin.",
     "FERRITIN_HIGH": "Ferritin {{value}} ng/mL is high. Iron-rich products are not advised until a doctor has reviewed this.",
     "FERRITIN_LOW": "Ferritin {{value}} ng/mL is below {{threshold}} ng/mL, which means low iron stores.",
@@ -290,8 +328,13 @@
     "NO_HB": "No haemoglobin value was found, so anaemia could not be graded.",
     "PREGNANCY_LACTATION": "During pregnancy and breastfeeding, keep taking the iron-folic acid tablets from your antenatal care. Food only complements them.",
     "RDW_HIGH": "RDW {{value}}% is raised, consistent with a developing deficiency.",
+    "THAL_TRAIT_NO_FERRITIN": "Small red cells (MCV {{value}} fL) in this pattern may point to thalassaemia trait, but your iron stores were not measured. Ask a doctor about ferritin and HbA2 tests.",
     "THAL_TRAIT_PATTERN": "Small red cells (MCV {{value}} fL) with normal iron stores may point to thalassaemia trait. Extra iron does not help this; ask a doctor about an HbA2 test.",
-    "TSAT_LOW": "Transferrin saturation {{value}}% is low, which suggests low iron supply."
+    "TSAT_LOW": "Transferrin saturation {{value}}% is low, which suggests low iron supply.",
+    "VITD_DEFICIENT": "Vitamin D {{value}} ng/mL is below {{threshold}} ng/mL, which means deficiency. A doctor should decide the treatment; fortified food only helps maintain intake.",
+    "VITD_HIGH": "Vitamin D {{value}} ng/mL is above {{threshold}} ng/mL. Don't take vitamin D products until a doctor has reviewed this.",
+    "VITD_INSUFFICIENT": "Vitamin D {{value}} ng/mL is below the adequate level of {{threshold}} ng/mL.",
+    "VITD_OK": "Vitamin D {{value}} ng/mL is adequate ({{threshold}} ng/mL or more)."
   },
   "flags": {
     "HIGH": "High",
@@ -329,8 +372,13 @@
     "principles_title": "Built to be safe before it is clever",
     "sample_caption": "Real optimiser output for a 25-year-old vegetarian with a ₹30 budget. Nutrient values are estimates from food-composition data.",
     "sample_label": "A recipe NutriAI calculated",
-    "sample_name": "Garden cress and amla bar",
+    "sample_name": "Sesame, soy and amla bar",
     "serving": "{{g}} g serving",
+    "stat": {
+      "girls": "Girls 15–19 years",
+      "pregnant": "Pregnant women 15–49 years",
+      "women": "Women 15–49 years"
+    },
     "stats_source": "Source: National Family Health Survey (NFHS-5), 2019–21.",
     "stats_title": "Anaemia affects more than half of Indian girls and women",
     "step1_body": "Upload a PDF or photo of your blood test, or type in your haemoglobin. You check every value before it is used.",
@@ -355,18 +403,19 @@
     "explain_body": "Gemini rewrites the calculated facts into simple language in English, Tamil, Hindi, Telugu or Malayalam. A Number Guard rejects any sentence with a number that isn't in the calculation, and falls back to a fixed template.",
     "explain_title": "6. Explaining in your language",
     "lead": "A transparent pipeline from your blood report to a recipe. Every step can be checked.",
-    "limits_body": "Ingredient nutrient values are draft profiles pending verification against IFCT 2017. Absorption is an estimate. RDA values for adolescents, pregnancy and lactation are marked for verification. Recipes have not been tested in a laboratory or in people.",
+    "limits_body": "Dry and staple ingredients use ICMR-NIN's Indian Food Composition Tables 2017 directly. Fruit and leaf powders are calculated from the fresh food, and a few foods IFCT doesn't list use USDA values. Prices are estimates. Absorption is an estimate. Recipes have not been tested in a laboratory or in people.",
     "limits_title": "Limits you should know",
     "optimise_body": "A linear-programming solver (SciPy HiGHS) chooses grams of each ingredient. Hard limits: iron range, vitamin C pairing, added sugar, saturated fat, sodium, energy, budget, allergens, diet and format texture. Soft goals: folate, B12, calcium, protein and energy.\n\nThree strategies give genuinely different options: balanced, lowest cost and highest absorption.",
     "optimise_title": "4. Optimising the recipe",
     "read_body": "For PDF reports, NutriAI reads the text directly and uses the reference ranges printed on your report. For photos and scanned reports, Google Gemini reads the values, and every value it reads must be confirmed by you.\n\nIf the text reader and the AI disagree, NutriAI keeps the text value and asks you to check it.",
     "read_title": "1. Reading your report",
-    "targets_body": "Per-serving targets come from the ICMR-NIN 2020 Recommended Dietary Allowances for your life stage. One serving supplies 15–30% of your daily iron need, paired with vitamin C at a molar ratio of at least 2:1 so the iron can be absorbed.",
+    "targets_body": "Per-serving targets come from the ICMR-NIN 2020 Recommended Dietary Allowances for your life stage. One serving supplies as much of your daily iron need as the format can hold (between 8% and 30%), paired with vitamin C at a molar ratio of at least 2:1 so the iron can be absorbed.",
     "targets_title": "3. Setting targets",
     "title": "How NutriAI works"
   },
   "labs": {
     "B12": "Vitamin B12",
+    "CALCIUM": "Serum calcium",
     "CRP": "CRP",
     "FERRITIN": "Ferritin",
     "FOLATE": "Folate",
@@ -447,7 +496,9 @@
     "reports": "Blood reports",
     "reports_short": "Reports",
     "settings": "Settings",
-    "shop": "Shop"
+    "shop": "Shop",
+    "vitamin_d": "Vitamin D",
+    "vitamin_d_design": "Vitamin D food"
   },
   "notfound": {
     "body": "The page you're looking for doesn't exist or has moved.",
@@ -460,8 +511,10 @@
     "calcium": "Calcium",
     "energy": "Energy",
     "fat": "Total fat",
+    "fibre": "Fibre",
     "folate": "Folate",
     "iron": "Iron",
+    "magnesium": "Magnesium",
     "name": "Nutrient",
     "pct_rda": "% daily need",
     "per_100g": "Per 100 g",
@@ -469,7 +522,8 @@
     "protein": "Protein",
     "sat_fat": "Saturated fat",
     "sodium": "Sodium",
-    "vit_c": "Vitamin C"
+    "vit_c": "Vitamin C",
+    "zinc": "Zinc"
   },
   "orders": {
     "cancel": "Cancel order",
@@ -507,7 +561,10 @@
     "macrocytosis": "Large red cells",
     "microcytosis_unexplained": "Small red cells",
     "non_iron_microcytosis": "Small red cells, not from low iron",
-    "thalassaemia_trait_possible": "Possible thalassaemia trait"
+    "thalassaemia_trait_possible": "Possible thalassaemia trait",
+    "vitamin_d_deficiency": "Vitamin D deficiency",
+    "vitamin_d_excess": "High vitamin D",
+    "vitamin_d_insufficiency": "Low vitamin D"
   },
   "plan": {
     "allergies": "Allergies and foods to avoid",
@@ -585,7 +642,7 @@
     "compare_now": "Compare now",
     "compare_title": "Compare recipes",
     "cost": "Cost",
-    "data_notice": "Nutrient values are calculated from draft food-composition profiles and have not been tested in a laboratory.",
+    "data_notice": "Nutrient values are calculated from food-composition tables (IFCT 2017, or USDA where IFCT has no entry) and have not been tested in a laboratory.",
     "empty_body": "Create a plan to get three recipes made for you.",
     "empty_saved": "No saved recipes",
     "empty_title": "No recipes yet",
@@ -681,7 +738,7 @@
     "COST_WITHIN_BUDGET": "Costs ₹{{cost}} per serving, within your ₹{{budget}} budget.",
     "DIET_COMPLIANT": "Fits a {{diet}} diet.",
     "HFSS_OK": "Within limits: {{sugar_g}} g added sugar, {{sat_fat_g}} g saturated fat, {{sodium_mg}} mg sodium.",
-    "HIGH_PHYTATE": "Grains and pulses make up {{phytate_share_pct}}% of the mix; vitamin C helps offset their phytate.",
+    "HIGH_PHYTATE": "Ingredients that contain phytate make up {{phytate_share_pct}}% of the mix; vitamin C helps offset it.",
     "IRON_DAMPENED": "Iron is kept low on purpose because your results suggest a cause other than low iron.",
     "IRON_IN_RANGE": "{{iron_mg}} mg iron per serving, within your {{min}}–{{max}} mg target ({{pct_rda}}% of your daily need).",
     "SOFT_GOAL_SHORT": "{{goal}} is below its goal ({{observed}} of {{target}}). Other foods in your day can cover this.",
@@ -732,6 +789,8 @@
     "values_other": "{{count}} values",
     "w_image_body": "AI reading isn't set up on this server, so values in photos can't be read. Add your values below, or upload a PDF report.",
     "w_image_title": "Photos need AI reading",
+    "w_inconsistent_body": "Red-cell and iron values are linked by formulas. One of the highlighted values may have been misread, so please compare them with your printed report.",
+    "w_inconsistent_title": "Some values don't agree with each other",
     "w_none": "No test values were found in this file. Add your values below.",
     "w_not_report": "This file doesn't look like a lab report.",
     "your_reports": "Your reports"
@@ -766,6 +825,11 @@
     "export": "Download my data",
     "exported": "Download started",
     "language_hint": "Used for the app, explanations and the assistant.",
+    "password_current": "Current password",
+    "password_hint": "This signs you out on every other device.",
+    "password_new": "New password",
+    "password_saved": "Password changed",
+    "password_title": "Change password",
     "privacy": "Privacy",
     "privacy_hint": "Choose which optional features may use your data.",
     "title": "Settings",
@@ -795,5 +859,180 @@
     "absorption": "Best absorption",
     "balanced": "Balanced",
     "budget": "Lowest cost"
+  },
+  "vitd": {
+    "check": {
+      "DOSE": "Dose within the recommendation",
+      "FAT_CARRIER": "Fat to carry vitamin D",
+      "SERVING": "Serving weight",
+      "VITD_CEILING": "Highest possible vitamin D"
+    },
+    "col": {
+      "ear": "Average need",
+      "group": "Group",
+      "rda": "Recommended",
+      "tul": "Upper limit"
+    },
+    "cond": {
+      "granulomatous_disease": "Sarcoidosis or active TB",
+      "high_calcium": "High blood calcium",
+      "high_dose_vitamin_d": "Already taking high-dose vitamin D",
+      "hyperparathyroidism": "Overactive parathyroid",
+      "kidney_disease": "Kidney disease",
+      "kidney_stones": "Kidney stones"
+    },
+    "dose": {
+      "ear": "ICMR average need. Safer start when other sources are taken.",
+      "nasem_over_70": "US value for people over 70. Not an ICMR value.",
+      "rda": "ICMR recommended daily amount."
+    },
+    "find": {
+      "AGE": "NutriAI designs foods only from {{min_age}} year of age.",
+      "CALCIUM_HIGH": "Blood calcium {{value}} mg/dL is above {{cutoff}} mg/dL. Vitamin D can raise it further, so see a doctor first.",
+      "CONDITION": "Because of the health condition you selected, a doctor must decide whether extra vitamin D is safe.",
+      "DEFICIENT": "{{value}} ng/mL is deficient. Please see a doctor for treatment. This food can be used alongside it, but it will not correct a deficiency by itself.",
+      "HIGH": "{{value}} ng/mL is above {{cutoff}} ng/mL. No vitamin D product should be used until a doctor has reviewed it.",
+      "INSUFFICIENT": "{{value}} ng/mL is between {{low}} and {{high}} ng/mL, which is not enough. Mention it to your doctor at your next visit.",
+      "NOT_TESTED": "No blood test was given, so NutriAI can't tell whether there is a deficiency.",
+      "PREGNANCY": "During pregnancy or breastfeeding, show this to your antenatal doctor, because prescribed calcium tablets often contain vitamin D.",
+      "SUFFICIENT": "{{value}} ng/mL is adequate. A daily fortified food only helps keep it there.",
+      "TODDLER": "For ages 1 to 3, ask your paediatrician first, especially if your child already gets vitamin D drops."
+    },
+    "for_person": "{{sex}}, {{age}} years",
+    "form": {
+      "advanced": "Batch and premix settings",
+      "age": "Age in years",
+      "batch": "Servings in a batch",
+      "conditions": "Does any of this apply?",
+      "conditions_hint": "With any of these, extra vitamin D can raise blood calcium, so a doctor must decide first.",
+      "dose": "Vitamin D per serving",
+      "female": "Female",
+      "food": "The food",
+      "from_report": "Filled in from your check on {{date}}",
+      "health": "Blood test and health",
+      "health_hint": "Leave the tests empty if they were not done.",
+      "male": "Male",
+      "me": "Me",
+      "min_budget": "The cheapest safe recipe costs {{amount}} per serving.",
+      "mushroom": "Include oyster mushroom powder as a natural source. Its vitamin D varies, so it is not counted in the label amount.",
+      "other": "Someone in my family",
+      "overage": "Extra for storage loss",
+      "potency": "Premix strength",
+      "potency_hint": "Copy this from the supplier's certificate of analysis.",
+      "pregnant": "Pregnant",
+      "sex": "Sex",
+      "submit": "Check safety and design",
+      "subtitle": "Tell us who it is for. NutriAI checks safety first, then calculates the recipe and the exact premix weight.",
+      "title": "Vitamin D food designer",
+      "vitd": "Vitamin D, 25(OH)D",
+      "who": "Who is it for?"
+    },
+    "format": {
+      "juice": "Fruit drink powder",
+      "juice_body": "Light and dairy-free, but it has almost no fat, so drink it with a meal.",
+      "laddoo": "Laddoo",
+      "laddoo_body": "Portable, with nuts and ghee or oil. From 4 years.",
+      "milkshake": "Shake powder",
+      "milkshake_body": "Best choice: milk, millet and seeds bring protein, calcium and the fat that carries vitamin D."
+    },
+    "group": {
+      "child_1_3": "1–3 years",
+      "child_4_6": "4–6 years",
+      "child_7_9": "7–9 years",
+      "girl_10_12": "10–18 years",
+      "lactating": "Breastfeeding",
+      "man": "Men, including older men",
+      "pregnant": "Pregnancy",
+      "woman": "Women, including older women"
+    },
+    "home": {
+      "body": "Design a shake powder, laddoo or fruit drink with a measured daily amount of vitamin D, checked against ICMR limits.",
+      "link": "Vitamin D facts",
+      "title": "New: vitamin D foods for every age"
+    },
+    "list": {
+      "empty": "Your saved designs will appear here.",
+      "title": "Your designs"
+    },
+    "make": {
+      "juice": "Use a water-dispersible vitamin D premix.\nMix the premix into about 20 times its weight of fruit powder first, then into the full batch.\nPack in opaque, moisture-proof sachets.\nTo serve, stir into water and drink with a meal that has some fat.",
+      "laddoo": "Roast the grains and seeds, cool them below 40 °C, then mill.\nStir the premix into the cooled oil or ghee, then mix it evenly through the powder.\nAdd the jaggery or dates and shape equal-weight laddoos.\nPack airtight, away from light.",
+      "milkshake": "Mill and sieve the dry ingredients.\nMix the premix into about 20 times its weight of powder first, then into the full batch.\nPack in opaque, airtight, moisture-proof pouches.\nTo serve, whisk one serving into milk or a plant drink."
+    },
+    "page": {
+      "cta": "Design a food",
+      "cta_body": "Shake powder, laddoo or fruit drink, for a child, an adult or an older person.",
+      "cta_title": "Design a vitamin D food for your family",
+      "food": "A fortified food carries a small daily amount, 400 to 600 IU, measured from a food-grade premix. NutriAI never puts a medicine dose in food, and never claims that vitamin D food cures deficiency or prevents anaemia.",
+      "food_h": "Fortified food",
+      "lead": "How common deficiency is, how much people need at each age, and how a fortified food can help fill the daily gap.",
+      "need_body": "IU per day. The upper limit counts everything: food, drops, tablets and fortified products.",
+      "need_title": "How much is needed each day",
+      "prev_body": "Share of children and adolescents with a blood level below 12 ng/mL. This national survey did not cover adults.",
+      "prev_title": "One in three adolescent girls is deficient",
+      "source": "Source: {{source}}",
+      "tablets": "Tablets, capsules and sachets sold in India usually contain cholecalciferol (vitamin D3), sometimes with calcium. High-strength ones hold 60,000 IU and are taken weekly for a limited time, only when a doctor prescribes them.",
+      "tablets_h": "Tablets and sachets",
+      "tabs_title": "Tablets treat. Food maintains.",
+      "test_title": "Reading a 25(OH)D blood test",
+      "title": "Vitamin D in India"
+    },
+    "prev": {
+      "age_10_19": "Adolescents 10–19 years",
+      "age_1_4": "Children 1–4 years",
+      "age_5_9": "Children 5–9 years",
+      "boys_10_19": "Boys 10–19 years",
+      "girls_10_19": "Girls 10–19 years"
+    },
+    "range": {
+      "above": "above {{a}} ng/mL",
+      "below": "below {{a}} ng/mL",
+      "between": "{{a}} to {{b}} ng/mL"
+    },
+    "res": {
+      "deleted": "Design deleted",
+      "label": "Vitamin D on the label",
+      "make": "How to make it",
+      "margin": "Safety margin",
+      "margin_body": "At most {{worst}} IU, counting natural vitamin D2 and the extra. The daily upper limit is {{tul}} IU.",
+      "not_found": "Design not found",
+      "notice": "A calculated prototype, not a tested product. Vitamin D must be assayed in every batch by a food laboratory before anyone eats it.",
+      "pct_rda": "{{pct}}% of the ICMR daily recommendation",
+      "per_batch": "Per {{n}} servings",
+      "per_day": "One serving a day",
+      "premix": "Premix per serving",
+      "premix_batch": "{{g}} g for {{n}} servings, including {{pct}}% extra",
+      "premix_name": "Vitamin D premix, plant-source",
+      "recipe": "Recipe",
+      "serve": "{{g}} g powder in {{ml}} ml",
+      "serve_piece": "One {{g}} g laddoo",
+      "source": "Nutrient source"
+    },
+    "status": {
+      "deficient": "Deficient",
+      "high": "Too high",
+      "insufficient": "Insufficient",
+      "sufficient": "Adequate",
+      "toxic": "Dangerously high",
+      "unknown": "Not tested"
+    },
+    "strategy": {
+      "balanced": "Balanced",
+      "bone": "More calcium",
+      "budget": "Lower cost"
+    }
+  },
+  "voice": {
+    "done": "Done",
+    "err": {
+      "blocked": "The microphone is blocked. Allow it in your browser's site settings, then try again.",
+      "empty": "No speech was heard. Try again, closer to the microphone.",
+      "failed": "Voice input didn't work this time. Try again or type your question.",
+      "no_mic": "No microphone was found.",
+      "unavailable": "Voice input isn't available in this browser. Please type your question."
+    },
+    "listening": "Listening. Speak now.",
+    "starting": "Starting the microphone…",
+    "working": "Turning your voice into text…"
   }
 }

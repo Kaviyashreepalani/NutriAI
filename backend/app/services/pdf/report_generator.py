@@ -85,7 +85,7 @@ def generate_nutritional_pdf_report(rec: Dict[str, Any], assessment: Dict[str, A
                   f"&middot; Safety status: {assessment.get('safety_status')} &middot; Rules: {assessment.get('rule_version')}", body),
         Spacer(1, 8),
         Paragraph("Sources: ICMR-NIN 2020 Recommended Dietary Allowances; WHO 2024 Guideline on haemoglobin cutoffs; Indian Food "
-                  "Composition Tables 2017 (draft profiles pending verification); Hurrell &amp; Egli 2010 (vitamin C : iron molar ratio). "
+                  "Composition Tables 2017 (ICMR-NIN), with USDA values for foods it does not list; Hurrell &amp; Egli 2010 (vitamin C : iron molar ratio). "
                   "Bioavailability is a rule-based estimate and must be confirmed by in-vitro or clinical study.", small),
     ]
     doc.build(story)

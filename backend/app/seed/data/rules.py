@@ -43,7 +43,7 @@ PRODUCT_CATEGORIES_SEED = [
             "ml": "വറുത്ത തിന ന്യൂട്രിഷൻ ബാർ",
         },
         "description": {
-            "en": "A crunchy, aspirational roasted millet bar bonded with dates and sesame, delivering 4-5 mg bioavailable iron.",
+            "en": "A crunchy, aspirational roasted millet bar bonded with dates and sesame, designed to pair plant iron with vitamin C.",
             "ta": "பேரீச்சம்பழம் மற்றும் எள் சேர்க்கப்பட்ட சுவையான தினை பார்.",
             "hi": "खजूर और तिल से युक्त स्वादिष्ट और पौष्टिक बाजरा बार।",
             "te": "ఖర్జూరం మరియు నువ్వులతో కూడిన రుచికరమైన చిరుధాన్యాల బార్.",
@@ -67,7 +67,7 @@ PRODUCT_CATEGORIES_SEED = [
             "ml": "പോഷക സമ്പുഷ്ടമായ മൾട്ടിഗ്രെയിൻ ലഡ്ഡു",
         },
         "description": {
-            "en": "Traditional Indian confectionery re-engineered with ragi, roasted gram, and amla for maximum iron absorption.",
+            "en": "Traditional Indian confectionery re-engineered with ragi, roasted gram, and amla, whose vitamin C supports iron absorption.",
             "ta": "கேழ்வரகு, பொட்டுக்கடலை மற்றும் நெல்லிக்காய் கலந்த பாரம்பரிய சத்தான லட்டு.",
             "hi": "रागी, भुना चना और आंवला से समृद्ध पारंपरिक भारतीय पौष्टिक लड्डू।",
             "te": "రాగులు, పుట్నాల పప్పు, ఉసిరికాయతో తయారైన సంప్రదాయ లడ్డూ.",
@@ -126,7 +126,7 @@ PRODUCT_CATEGORIES_SEED = [
             "binder_min_pct": 0.0,
             "allowed_ingredient_categories": ["pulse_legume", "oilseed_nut", "fruit_veggie", "sweetener_spice", "dairy"],
             "storage_instructions": "Store in moisture-free pouch. Protect from heat.",
-            "preparation_instructions": "Dissolve 25g in 180ml chilled water or milk. Shake vigorously.",
+            "preparation_instructions": "Dissolve 30g in 180ml chilled water or milk. Shake vigorously.",
         },
     },
     {

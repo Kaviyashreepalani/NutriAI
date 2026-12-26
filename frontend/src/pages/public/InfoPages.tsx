@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Button, ButtonLink } from '../../components/ui/Button';
+import { Button } from '../../components/ui/Button';
 import { Field, Input, Textarea } from '../../components/ui/Form';
 import { Alert } from '../../components/ui/Feedback';
 import { api, apiError } from '../../lib/api';
@@ -33,7 +33,6 @@ export const HowItWorks: React.FC = () => {
         <Block key={k} title={t(`how.${k}_title`)}>{paragraphs(t(`how.${k}_body`))}</Block>
       ))}
       <Block title={t('how.limits_title')}>{paragraphs(t('how.limits_body'))}</Block>
-      <ButtonLink to="/register">{t('home.cta_primary')}</ButtonLink>
     </Article>
   );
 };

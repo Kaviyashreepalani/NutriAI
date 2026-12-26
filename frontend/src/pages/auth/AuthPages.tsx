@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff } from 'lucide-react';
-import { Button } from '../../components/ui/Button';
+import { Button, ButtonLink } from '../../components/ui/Button';
 import { Checkbox, Field, Input, Select } from '../../components/ui/Form';
 import { Alert } from '../../components/ui/Feedback';
 import { useAuth } from '../../lib/auth';
@@ -13,7 +13,7 @@ import { LANGUAGES } from '../../lib/i18n';
 const errText = (t: (k: string, o?: any) => string, e: ReturnType<typeof apiError>) =>
   t(`errors.codes.${e.code}`, { defaultValue: e.message.startsWith('errors.') ? t(e.message) : e.message });
 
-const PasswordInput: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = (props) => {
+export const PasswordInput: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = (props) => {
   const [show, setShow] = useState(false);
   const { t } = useTranslation();
   return (
@@ -30,8 +30,7 @@ const PasswordInput: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = (pr
 export const LoginPage: React.FC = () => {
   const { t } = useTranslation();
   const { login } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation() as { state?: { from?: { pathname?: string } } };
+  const { state } = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -44,7 +43,7 @@ export const LoginPage: React.FC = () => {
     setError('');
     try {
       await login(creds?.email ?? email, creds?.password ?? password);
-      navigate(location.state?.from?.pathname || '/app', { replace: true });
+      // GuestOnly in App.tsx now sends the user to the page they came from.
     } catch (err) {
       setError(errText(t, apiError(err)));
     } finally {
@@ -63,7 +62,7 @@ export const LoginPage: React.FC = () => {
         {error && <Alert tone="danger">{error}</Alert>}
         <Button type="submit" className="w-full" size="lg" loading={busy} disabled={!email || !password}>{t('auth.sign_in')}</Button>
       </form>
-      <p className="mt-6 text-center text-sm text-ink-soft">{t('auth.no_account')} <Link to="/register" className="font-semibold text-leaf-700 hover:underline">{t('auth.create_account')}</Link></p>
+      <p className="mt-6 text-center text-sm text-ink-soft">{t('auth.no_account')} <Link to="/register" state={state} className="font-semibold text-leaf-700 hover:underline">{t('auth.create_account')}</Link></p>
 
       {demo.data?.enabled && (
         <div className="mt-10 rounded-2xl border border-line bg-paper p-4">
@@ -95,7 +94,7 @@ const ageFrom = (dob: string) => {
 export const RegisterPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { register } = useAuth();
-  const navigate = useNavigate();
+  const { state } = useLocation();
   const [f, setF] = useState({ full_name: '', email: '', password: '', date_of_birth: '', preferred_language: i18n.language?.slice(0, 2) || 'en' });
   const [g, setG] = useState({ guardian_name: '', guardian_relation: '', guardian_contact: '', consent: false });
   const [consents, setConsents] = useState({ data: false, health: false });
@@ -113,7 +112,6 @@ export const RegisterPage: React.FC = () => {
     setBusy(true);
     try {
       await register({ ...f, consent_data: consents.data, consent_health: consents.health, guardian: minor ? g : undefined });
-      navigate('/app?welcome=1', { replace: true });
     } catch (err) {
       setError(errText(t, apiError(err)));
     } finally {
@@ -164,7 +162,7 @@ export const RegisterPage: React.FC = () => {
         <Button type="submit" size="lg" className="w-full" loading={busy}
           disabled={!consents.data || !consents.health || tooYoung || (minor && !g.consent)}>{t('auth.create_account')}</Button>
       </form>
-      <p className="mt-6 text-center text-sm text-ink-soft">{t('auth.have_account')} <Link to="/login" className="font-semibold text-leaf-700 hover:underline">{t('auth.sign_in')}</Link></p>
+      <p className="mt-6 text-center text-sm text-ink-soft">{t('auth.have_account')} <Link to="/login" state={state} className="font-semibold text-leaf-700 hover:underline">{t('auth.sign_in')}</Link></p>
     </div>
   );
 };
@@ -175,6 +173,7 @@ export const ForgotPasswordPage: React.FC = () => {
     <div>
       <h1 className="text-2xl font-bold">{t('auth.forgot_title')}</h1>
       <Alert tone="info" className="mt-6">{t('auth.forgot_body')}</Alert>
+      <div className="mt-6"><ButtonLink to="/contact" variant="secondary">{t('contact.title')}</ButtonLink></div>
       <Link to="/login" className="mt-6 inline-block text-sm font-semibold text-leaf-700 hover:underline">{t('auth.back_to_login')}</Link>
     </div>
   );

@@ -39,6 +39,17 @@ def classify_hb(hb: float, age: int, pregnancy_status: str) -> Dict[str, Any]:
     return {"severity": severity, "group": group, "cutoffs": cut}
 
 
+def classify_vitamin_d(value_ng_ml: float) -> str:
+    """Serum 25(OH)D status: deficient / insufficient / sufficient / high / toxic."""
+    if value_ng_ml < ref.VITD_DEFICIENT:
+        return "deficient"
+    if value_ng_ml < ref.VITD_SUFFICIENT:
+        return "insufficient"
+    if value_ng_ml <= ref.VITD_HIGH:
+        return "sufficient"
+    return "high" if value_ng_ml <= ref.VITD_TOXIC else "toxic"
+
+
 def evaluate(
     age: int,
     pregnancy_status: str,
@@ -83,6 +94,11 @@ def evaluate(
     crp = lab_results.get("CRP")
     b12 = lab_results.get("B12")
     folate = lab_results.get("FOLATE")
+    vitd = lab_results.get("VITD")
+    calcium = lab_results.get("CALCIUM")
+    if tsat is None and lab_results.get("SERUM_IRON") and lab_results.get("TIBC"):
+        # Transferrin saturation is defined as serum iron / TIBC, so use it when the lab did not print it.
+        tsat = round(lab_results["SERUM_IRON"] / lab_results["TIBC"] * 100.0, 1)
 
     # ---- 1. Haemoglobin, WHO 2024 severity -------------------------------------------------
     anaemia = None
@@ -138,9 +154,12 @@ def evaluate(
         ferritin_ok = ferritin is not None and ferritin >= ferritin_cut
         if mentzer is not None and mentzer < ref.MENTZER_THAL_TRAIT:
             patterns.append("thalassaemia_trait_possible")
-            add("THAL_TRAIT_PATTERN", "refer_to_doctor", "safety.thal_trait",
-                f"Small red cells (MCV {mcv} fL) with a Mentzer index of {mentzer} (below 13) and no sign of low iron stores "
-                "can point to thalassaemia trait. Extra iron does not help this; ask a doctor about an HbA2/electrophoresis test.",
+            stores = ("and no sign of low iron stores can point to thalassaemia trait. Extra iron does not help this; "
+                      if ferritin_ok else
+                      "can point to thalassaemia trait, but iron stores were not measured. Please have ferritin checked too; ")
+            add("THAL_TRAIT_PATTERN" if ferritin_ok else "THAL_TRAIT_NO_FERRITIN", "refer_to_doctor", "safety.thal_trait",
+                f"Small red cells (MCV {mcv} fL) with a Mentzer index of {mentzer} (below 13) {stores}"
+                "ask a doctor about an HbA2/electrophoresis test.",
                 parameter="MCV", observed_value=mcv, mentzer_index=mentzer, threshold=ref.MENTZER_THAL_TRAIT)
         elif ferritin_ok or (ferritin is not None and ferritin > ref.FERRITIN_HIGH):
             patterns.append("non_iron_microcytosis")
@@ -182,6 +201,37 @@ def evaluate(
             f"Large red cells (MCV {mcv} fL) often point to B12 or folate deficiency; please consult a doctor.",
             parameter="MCV", observed_value=mcv, threshold=ref.MCV_MACROCYTIC)
 
+    # ---- 3. Vitamin D status ---------------------------------------------------------------
+    if vitd is not None:
+        vd = classify_vitamin_d(vitd)
+        if vd == "deficient":
+            patterns.append("vitamin_d_deficiency")
+            add("VITD_DEFICIENT", "refer_to_doctor", "safety.vitd_deficient",
+                f"Vitamin D (25-OH) {vitd} ng/mL is below {ref.VITD_DEFICIENT:.0f} ng/mL, which indicates deficiency. "
+                "Deficiency is treated by a doctor; fortified food only helps maintain intake.",
+                parameter="VITD", observed_value=vitd, threshold=ref.VITD_DEFICIENT, source=ref.VITD_SOURCE)
+        elif vd == "insufficient":
+            patterns.append("vitamin_d_insufficiency")
+            add("VITD_INSUFFICIENT", "caution", "safety.vitd_insufficient",
+                f"Vitamin D (25-OH) {vitd} ng/mL is between {ref.VITD_DEFICIENT:.0f} and {ref.VITD_SUFFICIENT:.0f} ng/mL, "
+                "which is generally inadequate.",
+                parameter="VITD", observed_value=vitd, threshold=ref.VITD_SUFFICIENT, source=ref.VITD_SOURCE)
+        elif vd in ("high", "toxic"):
+            patterns.append("vitamin_d_excess")
+            add("VITD_HIGH", "refer_to_doctor", "safety.vitd_high",
+                f"Vitamin D (25-OH) {vitd} ng/mL is above {ref.VITD_HIGH:.0f} ng/mL. Do not take vitamin D products "
+                "until a doctor has reviewed this.",
+                parameter="VITD", observed_value=vitd, threshold=ref.VITD_HIGH, source=ref.VITD_SOURCE)
+        else:
+            findings.append({"rule_id": "VITD_OK", "severity": "ok", "message_key": "safety.vitd_ok",
+                             "detail": f"Vitamin D (25-OH) {vitd} ng/mL is in the adequate range.", "parameter": "VITD",
+                             "observed_value": vitd, "threshold": ref.VITD_SUFFICIENT, "source": ref.VITD_SOURCE})
+    if calcium is not None and calcium > ref.CALCIUM_HIGH:
+        add("CALCIUM_HIGH", "refer_to_doctor", "safety.calcium_high",
+            f"Serum calcium {calcium} mg/dL is above {ref.CALCIUM_HIGH} mg/dL. Please see a doctor before taking "
+            "calcium or vitamin D.",
+            parameter="CALCIUM", observed_value=calcium, threshold=ref.CALCIUM_HIGH)
+
     if rdw is not None and rdw > ref.RDW_HIGH and (iron_deficient or microcytic):
         findings.append({"rule_id": "RDW_HIGH", "severity": "ok", "message_key": "safety.rdw_high",
                          "detail": f"RDW {rdw}% is raised, consistent with a developing nutritional deficiency.",
@@ -194,12 +244,12 @@ def evaluate(
         findings.append({"rule_id": "NO_HB", "severity": "ok", "message_key": "safety.no_hb",
                          "detail": "No haemoglobin value was found; anaemia severity could not be graded."})
 
-    targets = compute_targets(life_stage, patterns)
+    targets = compute_targets(life_stage, patterns, pregnancy_status)
     return _result(age, life_stage, pregnancy_status, findings, status, patterns, targets, anaemia, lab_results)
 
 
-def compute_targets(life_stage: str, patterns: List[str]) -> Dict[str, Any]:
-    rda = ref.RDA[life_stage]
+def compute_targets(life_stage: str, patterns: List[str], pregnancy_status: str = "") -> Dict[str, Any]:
+    rda = ref.rda_for(life_stage, pregnancy_status)
     share = ref.SERVING_SHARE
     dampen_iron = any(p in patterns for p in (
         "thalassaemia_trait_possible", "non_iron_microcytosis", "iron_overload_or_inflammation", "inflammation_possible"))

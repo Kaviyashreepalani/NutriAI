@@ -177,3 +177,44 @@ def test_safety_gate_blocks_severe():
             r = await c.post("/assessments", headers=h, json={"manual_labs": {"HB": 45}})
             assert r.status_code == 400
     _run(go)
+
+
+def test_password_change_ends_old_sessions():
+    async def go():
+        async with _client() as c:
+            email, h = await _register(c)
+            r = await c.post("/auth/change-password", headers=h, json={"current_password": "wrong", "new_password": "NewSecret456"})
+            assert r.status_code == 400 and r.json()["error"]["code"] == "WRONG_PASSWORD"
+            r = await c.post("/auth/change-password", headers=h, json={"current_password": "Secret123", "new_password": "NewSecret456"})
+            assert r.status_code == 200
+            assert (await c.get("/auth/me", headers=h)).status_code == 401
+            assert (await c.get("/auth/me", headers={"Authorization": f"Bearer {r.json()['token']}"})).status_code == 200
+            assert (await c.post("/auth/login", json={"email": email, "password": "Secret123"})).status_code == 401
+            assert (await c.post("/auth/login", json={"email": email, "password": "NewSecret456"})).status_code == 200
+    _run(go)
+
+
+def test_vitamin_d_design_flow():
+    async def go():
+        async with _client() as c:
+            _, h = await _register(c)
+            _, other = await _register(c)
+            body = {"age": 72, "sex": "male", "format": "laddoo", "diet_type": "vegetarian", "vitd_ng_ml": 15, "dose_iu": 800}
+            r = await c.post("/vitamin-d/design", headers=h, json=body)
+            assert r.status_code == 201, r.text
+            d = r.json()
+            assert d["assessment"]["status"] == "insufficient" and d["options"][0]["vitamin_d"]["label_iu"] == 800
+            assert all(i["source_ref"] for i in d["options"][0]["ingredients"])
+            assert (await c.get(f"/vitamin-d/designs/{d['id']}", headers=other)).status_code == 404
+            pdf = await c.get(f"/vitamin-d/designs/{d['id']}/report.pdf", headers=h)
+            assert pdf.status_code == 200 and pdf.content[:5] == b"%PDF-"
+            assert len((await c.get("/vitamin-d/designs", headers=h)).json()) == 1
+            assert b"vitamin_d_designs" in (await c.get("/settings/export", headers=h)).content
+            for change, code in (({"age": 30}, "DOSE_NOT_ALLOWED"), ({"vitd_ng_ml": 80}, "VITD_SAFETY_BLOCKED"), ({"vitd_ng_ml": 900}, "IMPLAUSIBLE_VALUE"),
+                                 ({"conditions": ["kidney_disease"]}, "VITD_SAFETY_BLOCKED"), ({"age": 2, "dose_iu": 400}, "VITD_FORMAT_AGE")):
+                r = await c.post("/vitamin-d/design", headers=h, json={**body, **change})
+                assert r.status_code >= 400 and r.json()["error"]["code"] == code, r.text
+            assert (await c.delete(f"/vitamin-d/designs/{d['id']}", headers=h)).status_code == 204
+            assert (await c.post("/vitamin-d/design", json=body)).status_code == 401
+            assert (await c.get("/public/vitamin-d")).json()["requirements"][0]["rda_iu"] == 600
+    _run(go)

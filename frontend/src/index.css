@@ -8,6 +8,8 @@
   h1, h2, h3 { @apply font-display text-ink; letter-spacing: -0.015em; }
   :lang(ta) h1, :lang(ta) h2, :lang(ta) h3, :lang(hi) h1, :lang(hi) h2, :lang(hi) h3,
   :lang(te) h1, :lang(te) h2, :lang(te) h3, :lang(ml) h1, :lang(ml) h2, :lang(ml) h3 { @apply font-sans; letter-spacing: 0; }
+  /* Long Tamil and Malayalam words need smaller headings and more line height on phones. */
+  :lang(ta) h1, :lang(ml) h1, :lang(te) h1, :lang(hi) h1 { line-height: 1.3; overflow-wrap: anywhere; }
   *:focus-visible { @apply outline-none ring-2 ring-leaf-500 ring-offset-2 ring-offset-white; }
   ::selection { @apply bg-leaf-100; }
   @media (prefers-reduced-motion: reduce) {
@@ -19,4 +21,8 @@
   .page { @apply mx-auto w-full max-w-6xl; }
   .tabular { font-variant-numeric: tabular-nums; }
   .prose-nut p { @apply mb-3 leading-7 text-ink-soft; }
+}
+
+@media (max-width: 480px) {
+  :lang(ta) h1, :lang(ml) h1 { font-size: 1.6rem !important; }
 }

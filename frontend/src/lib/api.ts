@@ -1,6 +1,6 @@
 import axios, { AxiosError } from 'axios';
 
-const TOKEN_KEY = 'nutriai_token';
+export const TOKEN_KEY = 'nutriai_token';
 
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN_KEY),

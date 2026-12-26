@@ -10,9 +10,14 @@ import app.db.models as models
 PURPOSES = {"iron_source", "absorption_enhancer", "folate_source", "b12_source", "protein", "binder", "flavour", "bulk"}
 
 
+SOURCE_PRIORITY = {"PLACEHOLDER_DEMO": 0, "USDA": 2, "label": 3, "ICMR_NIN": 4, "IFCT_2017": 5}
+
+
 def ingredient_dict(ing: models.Ingredient) -> Dict[str, Any]:
     nutrients: Dict[str, Any] = {}
-    for n in ing.nutrients:
+    # When a nutrient has several sources, the last one written wins, so ICMR-NIN's IFCT 2017 goes last.
+    ranked = sorted(ing.nutrients, key=lambda n: SOURCE_PRIORITY.get(n.source, 1))
+    for n in ranked:
         code = n.nutrient_code
         if code == "phytate_flag":
             nutrients[code] = float(n.amount_per_100g) > 0
@@ -23,6 +28,7 @@ def ingredient_dict(ing: models.Ingredient) -> Dict[str, Any]:
         "diet_class": ing.diet_class, "allergens": list(ing.allergens or []), "cost_per_kg_inr": float(ing.cost_per_kg_inr),
         "availability": ing.availability, "min_inclusion_pct": float(ing.min_inclusion_pct), "max_inclusion_pct": float(ing.max_inclusion_pct),
         "nutrients": nutrients, "data_status": ing.data_status,
+        "source_ref": ranked[-1].source_ref if ranked else None,
     }
 
 

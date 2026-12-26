@@ -20,7 +20,8 @@ from app.services.ocr.normalizer import (
     match_parameter_alias,
 )
 
-NUM_RE = re.compile(r"^[<>≤≥]?\s*\d+(?:[.,]\d+)?$")
+NUM_RE = re.compile(r"^[<>≤≥]?\s*\d+(?:,\d{2,3})*(?:[.,]\d+)?$")
+THOUSANDS_RE = re.compile(r"^\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d+)?$")
 RANGE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)")
 UNIT_RE = re.compile(r"^[a-zA-Zµμ%/^0-9.\s]{1,16}$")
 
@@ -101,8 +102,9 @@ def extract_metadata(text: str) -> Tuple[Optional[str], Optional[str]]:
 
 
 def _parse_number(raw: str) -> Optional[float]:
-    raw = raw.replace(",", ".").strip()
-    raw = re.sub(r"^[<>≤≥]\s*", "", raw)
+    raw = re.sub(r"^[<>≤≥]\s*", "", raw.strip())
+    # "1,250" is one thousand two hundred fifty; "10,8" is a decimal comma.
+    raw = raw.replace(",", "") if THOUSANDS_RE.match(raw) else raw.replace(",", ".")
     try:
         return float(raw)
     except ValueError:
@@ -155,7 +157,8 @@ def build_result(raw_name: str, raw_value: str, unit: Optional[str], ref_text: O
         elif ref_high is not None and canonical > ref_high:
             flag = "HIGH"
 
-    needs_review = (score < confidence_threshold) or (not known_unit) or (not plausible)
+    censored = bool(re.match(r"^\s*[<>≤≥]", raw_value))  # "<3.0" is a limit, not a measurement
+    needs_review = (score < confidence_threshold) or (not known_unit) or (not plausible) or censored
     return {
         "raw_name": raw_name.strip()[:255],
         "raw_value": raw_value.strip()[:128],
@@ -177,9 +180,9 @@ def build_result(raw_name: str, raw_value: str, unit: Optional[str], ref_text: O
 
 
 LINE_RE = re.compile(
-    r"^(?P<name>[A-Za-z][A-Za-z0-9\s().,\-/%]*?)\s*[:\-]?\s+"
-    r"(?P<value>[<>≤≥]?\s*\d+(?:[.,]\d+)?)\s*"
-    r"(?P<unit>[a-zA-Zµμ%/^0-9.]+(?:/[a-zA-Zµμ0-9.^]+)?)?"
+    r"^(?P<name>(?:25\s*[-(]?\s*(?=OH|[Hh]ydroxy|HYDROXY))?[A-Za-z][A-Za-z0-9\s().,\-/%]*?)\s*[:\-]?\s+"
+    r"(?P<value>[<>≤≥]?\s*\d+(?:,\d{3})*(?:[.,]\d+)?)\s*"
+    r"(?P<unit>(?:[xX]?10\^?\d{1,2}/)?[a-zA-Zµμ%/][a-zA-Zµμ%/^0-9.]*(?:/[a-zA-Zµμ0-9.^]+)?)?"
     r"(?:\s+(?P<flag>H|L|High|Low|HIGH|LOW))?"
     r"(?:\s+(?P<ref>.*\d.*))?$"
 )
@@ -195,6 +198,8 @@ def parse_lab_lines(lines: List[str], confidence_threshold: Optional[float] = No
 
     # Layout A: single line per test (also covers table rows joined with spaces)
     for line in lines:
+        line = re.sub(r"(?i)\b(vit(?:amin)?\.?\s*b)\s*-?\s*12\b", r"\1 12", line)
+        line = re.sub(r"(?i)(vit(?:amin)?\.?)\s*b 12\b", r"\1 B12", line)
         parts = [p for p in re.split(r"\s{2,}|\t+", line.strip()) if p]
         if len(parts) >= 2 and _parse_number(parts[1]) is not None:
             unit = parts[2] if len(parts) > 2 and UNIT_RE.match(parts[2]) and not RANGE_RE.search(parts[2]) else None

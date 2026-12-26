@@ -170,3 +170,35 @@ export interface ProfileData {
 }
 
 export interface FormatOption { slug: string; name: Localized; description: Localized; serving_size_g: number; preparation: string; storage: string }
+
+export interface VitaminDFacts {
+  requirements: { group: string; ear_iu: number; rda_iu: number; tul_iu: number }[];
+  requirements_source: string;
+  cutoffs: { deficient: number; sufficient: number; high: number; source: string };
+  prevalence: { items: { key: string; value: number }[]; source: string; definition: string };
+}
+export interface VitaminDContext {
+  age: number; sex: 'female' | 'male'; status: string; vitd_ng_ml: number | null; calcium_mg_dl: number | null; labs_at: string | null;
+  diet_type: string; allergens: string[]; budget_inr: number;
+}
+export interface VitaminDFinding { code: string; level: 'ok' | 'caution' | 'refer' | 'blocked'; params: Record<string, number> }
+export interface VitaminDDesignSummary {
+  id: string; created_at: string; format: string; dose_iu: number; age: number; sex: string; for_self: boolean; status: string; cost_per_serving_inr: number;
+}
+export interface VitaminDOption {
+  strategy: string;
+  cost_per_serving_inr: number;
+  ingredients: { name: string; local_names: Record<string, string>; category: string; grams_per_serving: number; pct_of_mix: number; g_per_batch: number; allergens: string[]; source_ref: string | null }[];
+  nutrients: { key: string; unit: string; per_serving: number; pct_rda: number | null }[];
+  vitamin_d: {
+    label_iu: number; label_ug: number; pct_rda: number; overage_pct: number; added_iu: number; potency_iu_per_g: number; mg_per_serving: number;
+    g_per_batch: number; batch_servings: number; natural_iu_unverified: number; worst_case_iu: number; tul_iu: number; pct_tul: number;
+  };
+  checks: { code: string; passed: boolean; observed: number; limit: number; unit: string }[];
+}
+export interface VitaminDDesign {
+  id: string; created_at: string; format: string; dose_iu: number; serving_g: number; liquid_ml: number;
+  request: { age: number; sex: string; [k: string]: unknown };
+  assessment: { status: string; findings: VitaminDFinding[] };
+  options: VitaminDOption[];
+}

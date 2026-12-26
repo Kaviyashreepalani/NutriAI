@@ -14,8 +14,8 @@ import { Input, Select } from '../../components/ui/Form';
 import { Modal } from '../../components/ui/Modal';
 import { useToast } from '../../components/ui/Toast';
 
-export const LAB_CODES = ['HB', 'FERRITIN', 'MCV', 'RBC', 'MCH', 'MCHC', 'RDW', 'SERUM_IRON', 'TIBC', 'TSAT', 'B12', 'FOLATE', 'CRP', 'VITD'];
-export const LAB_UNITS: Record<string, string> = { HB: 'g/dL', FERRITIN: 'ng/mL', MCV: 'fL', RBC: '10^6/uL', MCH: 'pg', MCHC: 'g/dL', RDW: '%', SERUM_IRON: 'ug/dL', TIBC: 'ug/dL', TSAT: '%', B12: 'pg/mL', FOLATE: 'ng/mL', CRP: 'mg/L', VITD: 'ng/mL' };
+export const LAB_CODES = ['HB', 'FERRITIN', 'MCV', 'RBC', 'MCH', 'MCHC', 'RDW', 'SERUM_IRON', 'TIBC', 'TSAT', 'B12', 'FOLATE', 'CRP', 'VITD', 'CALCIUM'];
+export const LAB_UNITS: Record<string, string> = { HB: 'g/dL', FERRITIN: 'ng/mL', MCV: 'fL', RBC: '10^6/uL', MCH: 'pg', MCHC: 'g/dL', RDW: '%', SERUM_IRON: 'ug/dL', TIBC: 'ug/dL', TSAT: '%', B12: 'pg/mL', FOLATE: 'ng/mL', CRP: 'mg/L', VITD: 'ng/mL', CALCIUM: 'mg/dL' };
 
 const statusTone = (s: string) => (s === 'confirmed' ? 'success' : s === 'failed' ? 'danger' : 'caution') as any;
 
@@ -217,6 +217,7 @@ export const ReportReviewPage: React.FC = () => {
         {r.warnings.includes('image_needs_ai') && <Alert tone="caution" title={t('reports.w_image_title')}>{t('reports.w_image_body')}</Alert>}
         {r.warnings.includes('no_values_found') && !r.warnings.includes('image_needs_ai') && <Alert tone="caution">{t('reports.w_none')}</Alert>}
         {r.warnings.includes('not_a_lab_report') && <Alert tone="caution">{t('reports.w_not_report')}</Alert>}
+        {r.warnings.includes('values_inconsistent') && editable && <Alert tone="caution" title={t('reports.w_inconsistent_title')}>{t('reports.w_inconsistent_body')}</Alert>}
         {r.ai_used && editable && <Alert tone="info">{t('reports.ai_used')}</Alert>}
         {editable && pending > 0 && <Alert tone="caution" title={t('reports.review_title', { count: pending })}>{t('reports.review_body')}</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}

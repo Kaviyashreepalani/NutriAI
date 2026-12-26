@@ -2,7 +2,8 @@
 
 Pipeline for every message:
  1. Safety triage (deterministic): emergency symptoms -> urgent-care message; requests for medicine doses -> refusal.
- 2. Retrieval: rank the reviewed Learn articles by keyword overlap with the question.
+ 2. Skills (see skills.py): exact cards from the database, such as food values, the user's results or recipe.
+    Retrieval: rank the reviewed Learn articles by keyword overlap with the question.
  3. Gemini answers using ONLY the user's own results (context JSON) + retrieved article text + chat history.
  4. Number Guard: any number not present in that grounding is rejected -> deterministic answer instead.
  5. Without an API key, the best-matching article is returned in the user's language.
@@ -10,7 +11,7 @@ Pipeline for every message:
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.services.llm import client
+from app.services.llm import client, skills
 from app.services.llm.explanations import LANG_NAMES
 from app.services.llm.number_guard import NumberGuard
 
@@ -19,7 +20,8 @@ EMERGENCY_PATTERNS = [
     r"vomiting blood", r"blood in (stool|vomit)", r"heavy bleeding", r"suicid", r"kill myself",
     r"நெஞ்சு வலி", r"மயக்கம்", r"सीने में दर्द", r"बेहोश", r"ఛాతి నొప్పి", r"స్పృహ", r"നെഞ്ചുവേദന", r"ബോധം",
 ]
-DOSE_PATTERNS = [r"how many (tablets|pills|capsules|mg)", r"(dose|dosage) of", r"how much iron (tablet|supplement|syrup)",
+DOSE_PATTERNS = [r"how many (\w+ ){0,3}(tablets?|pills?|capsules?|sachets?|injections?)\b", r"how many mg", r"\d[\d,]*\s*(k\s*)?iu\b",
+                 r"(எத்தனை|कितनी|ఎన్ని|എത്ര).{0,30}(மாத்திரை|गोली|गोलियाँ|गोलियां|टैबलेट|టాబ్లెట్|మాత్ర|ഗുളിക)", r"(dose|dosage) of", r"how much iron (tablet|supplement|syrup)",
                  r"can i take .* (tablets?|supplements?|injection)", r"which (tablet|medicine|supplement)"]
 
 EMERGENCY_MSG = {
@@ -30,7 +32,7 @@ EMERGENCY_MSG = {
     "ml": "നിങ്ങളുടെ ലക്ഷണങ്ങൾക്ക് അടിയന്തര ചികിത്സ ആവശ്യമായേക്കാം. ഉടൻ അടുത്തുള്ള ആശുപത്രിയിൽ പോകുക അല്ലെങ്കിൽ 108 / 112 വിളിക്കുക.",
 }
 DOSE_MSG = {
-    "en": "I can't advise on medicines or doses. Iron and other supplements should be taken only as prescribed by a doctor or your health worker. I'm happy to explain foods and your NutriAI results.",
+    "en": "I can't advise on medicines or doses. Iron, vitamin D and other supplements should be taken only as prescribed by a doctor or your health worker. I'm happy to explain foods and your NutriAI results.",
     "ta": "மருந்துகள் அல்லது அளவுகள் பற்றி என்னால் ஆலோசனை கூற முடியாது. இரும்புச்சத்து மற்றும் பிற சப்ளிமென்ட்களை மருத்துவர் அல்லது சுகாதாரப் பணியாளர் பரிந்துரைத்தபடி மட்டுமே எடுக்கவும்.",
     "hi": "मैं दवाओं या उनकी मात्रा के बारे में सलाह नहीं दे सकती। आयरन और अन्य सप्लीमेंट केवल डॉक्टर या स्वास्थ्य कार्यकर्ता की सलाह पर ही लें।",
     "te": "మందులు లేదా మోతాదుల గురించి నేను సలహా ఇవ్వలేను. ఐరన్ మరియు ఇతర సప్లిమెంట్లను డాక్టర్ లేదా ఆరోగ్య కార్యకర్త సూచించినట్లే తీసుకోండి.",
@@ -45,11 +47,13 @@ NO_MATCH_MSG = {
 }
 
 SYSTEM = (
-    "You are the NutriAI assistant for Indian adolescent girls and women (10-49 years) on anaemia-prevention nutrition. "
+    "You are the NutriAI assistant for Indian adolescent girls and women (10-49 years) on nutrition for preventing anaemia and vitamin D deficiency. "
     "Answer ONLY from the USER CONTEXT and KNOWLEDGE sections. If they do not contain the answer, say you are not sure and "
     "suggest asking a doctor or health worker. Rules: never diagnose; never prescribe or give medicine/supplement doses; "
     "never say a food cures or treats anaemia; only use numbers that appear in USER CONTEXT or KNOWLEDGE, copied exactly; "
-    "for severe symptoms advise urgent care. Reply in the requested language and script, in at most 120 words, warm and simple."
+    "for severe symptoms advise urgent care. When CARDS are given, the app already shows them under your answer with every number: "
+    "use the one or two numbers that answer the question and say what they mean for this person; do not list the rest or talk about 'the card'. Never suggest a food that contains one of the user's allergens. Start with the direct answer: no greeting, no filler, no repeated advice to see a doctor unless the topic needs it. "
+    "If the question is not about food, nutrition, anaemia, vitamin D or this app, say that you can only help with those. Reply in the requested language and script, in at most 120 words, warm and simple."
 )
 
 TOKEN_RE = re.compile(r"[\w஀-௿ऀ-ॿఀ-౿ഀ-ൿ]+", re.UNICODE)
@@ -94,31 +98,44 @@ async def answer(
     articles: List[Dict[str, Any]],
     user_context: Dict[str, Any],
     history: List[Dict[str, str]],
+    skill: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     lang = language if language in LANG_NAMES else "en"
+    skill = skill or {"cards": [], "actions": [], "lead": None, "follow_ups": []}
+    extra = {"cards": skill["cards"], "actions": skill["actions"], "follow_ups": skill["follow_ups"]}
+    nothing: Dict[str, Any] = {"cards": [], "actions": [], "follow_ups": []}
     kind = triage(message)
     if kind == "emergency":
-        return {"content": EMERGENCY_MSG[lang], "mode": "safety_emergency", "sources": [], "number_guard_passed": True}
+        return {"content": EMERGENCY_MSG[lang], "mode": "safety_emergency", "sources": [], "number_guard_passed": True, **nothing}
     if kind == "dose":
-        return {"content": DOSE_MSG[lang], "mode": "safety_dose", "sources": [], "number_guard_passed": True}
+        return {"content": DOSE_MSG[lang], "mode": "safety_dose", "sources": [], "number_guard_passed": True, **nothing}
 
     hits = retrieve(message, articles, lang)
     sources = [{"slug": a["slug"], "title": a["title"].get(lang) or a["title"].get("en")} for a in hits]
     knowledge = "\n\n".join(f"[{a['slug']}] {a['body'].get('en', '')}" for a in hits) or "(no matching article)"
 
+    lead = skills.LEAD[skill["lead"]][lang] if skill["lead"] else None
+    if lead and not skill["cards"]:
+        # Nothing to look up (no results yet, or personal answers are off): say so plainly.
+        return {"content": lead, "mode": "skill", "sources": [], "number_guard_passed": True, **extra}
+    if skill["cards"] and skill["lead"] != "recipe":
+        sources = []  # the card names its own source
+
     if client.is_available():
         prompt = (
             f"Reply language: {LANG_NAMES[lang]}\n\nUSER CONTEXT (this user's own NutriAI results):\n{user_context}\n\n"
-            f"KNOWLEDGE:\n{knowledge}\n\nQUESTION: {message}"
+            f"CARDS:\n{skill['cards'] or '(none)'}\n\nKNOWLEDGE:\n{knowledge}\n\nQUESTION: {message}"
         )
         text = await client.generate_text(SYSTEM, prompt, history=history[-8:], temperature=0.3)
         if text:
-            ok, problems = NumberGuard.audit_llm_response(text, {"ctx": user_context, "kb": knowledge, "q": message})
+            ok, problems = NumberGuard.audit_llm_response(text, {"ctx": user_context, "cards": skill["cards"], "kb": knowledge, "q": message})
             if ok:
-                return {"content": text.strip(), "mode": "ai", "sources": sources, "number_guard_passed": True}
-            fallback = _first_paragraph(hits[0], lang) if hits else NO_MATCH_MSG[lang]
-            return {"content": fallback, "mode": "guarded_fallback", "sources": sources[:1], "number_guard_passed": False, "rejected": problems}
+                return {"content": text.strip(), "mode": "ai", "sources": sources, "number_guard_passed": True, **extra}
+            fallback = lead or (_first_paragraph(hits[0], lang) if hits else NO_MATCH_MSG[lang])
+            return {"content": fallback, "mode": "guarded_fallback", "sources": sources[:1], "number_guard_passed": False, "rejected": problems, **extra}
 
+    if lead:
+        return {"content": lead, "mode": "skill", "sources": sources[:1], "number_guard_passed": True, **extra}
     if hits:
-        return {"content": _first_paragraph(hits[0], lang), "mode": "knowledge_base", "sources": sources[:1], "number_guard_passed": True}
-    return {"content": NO_MATCH_MSG[lang], "mode": "knowledge_base", "sources": [], "number_guard_passed": True}
+        return {"content": _first_paragraph(hits[0], lang), "mode": "knowledge_base", "sources": sources[:1], "number_guard_passed": True, **extra}
+    return {"content": NO_MATCH_MSG[lang], "mode": "knowledge_base", "sources": [], "number_guard_passed": True, **extra}

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Download } from 'lucide-react';
-import { api, apiError } from '../../lib/api';
+import { api, apiError, tokenStore } from '../../lib/api';
 import { fmt } from '../../lib/format';
 import { useAuth } from '../../lib/auth';
 import type { ProfileData } from '../../lib/types';
@@ -14,7 +14,7 @@ import { Alert, Meter, PageLoader } from '../../components/ui/Feedback';
 import { Checkbox, Choice, Field, Input, Select } from '../../components/ui/Form';
 import { Modal } from '../../components/ui/Modal';
 import { useToast } from '../../components/ui/Toast';
-import { LanguageSelector } from '../../components/domain/LanguageSelector';
+import { PasswordInput } from '../auth/AuthPages';
 
 export const ProfilePage: React.FC = () => {
   const { t } = useTranslation();
@@ -115,6 +115,32 @@ export const ProfilePage: React.FC = () => {
   );
 };
 
+const PasswordCard: React.FC = () => {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [f, setF] = useState({ current_password: '', new_password: '' });
+  const [error, setError] = useState('');
+  const ok = f.new_password.length >= 8 && /\d/.test(f.new_password) && /[a-zA-Z]/.test(f.new_password);
+  const save = useMutation({
+    mutationFn: async () => (await api.post<{ token: string }>('/auth/change-password', f)).data,
+    onSuccess: (d) => { tokenStore.set(d.token); setF({ current_password: '', new_password: '' }); setError(''); toast(t('settings.password_saved')); },
+    onError: (e) => { const i = apiError(e); setError(t(`errors.codes.${i.code}`, { defaultValue: i.message })); },
+  });
+  return (
+    <Card>
+      <SectionTitle title={t('settings.password_title')} hint={t('settings.password_hint')} />
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('settings.password_current')}>{(id) => <PasswordInput id={id} required autoComplete="current-password" value={f.current_password} onChange={(e) => setF({ ...f, current_password: e.target.value })} />}</Field>
+          <Field label={t('settings.password_new')} hint={t('auth.password_rule')}>{(id, d) => <PasswordInput id={id} aria-describedby={d} required autoComplete="new-password" value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.target.value })} />}</Field>
+        </div>
+        {error && <Alert tone="danger">{error}</Alert>}
+        <Button type="submit" variant="secondary" loading={save.isPending} disabled={!f.current_password || !ok}>{t('settings.password_title')}</Button>
+      </form>
+    </Card>
+  );
+};
+
 export const SettingsPage: React.FC = () => {
   const { t } = useTranslation();
   const { logout } = useAuth();
@@ -143,10 +169,7 @@ export const SettingsPage: React.FC = () => {
     <div className="max-w-3xl">
       <PageHeader title={t('settings.title')} />
       <div className="space-y-6">
-        <Card>
-          <SectionTitle title={t('common.language')} hint={t('settings.language_hint')} />
-          <LanguageSelector />
-        </Card>
+        <PasswordCard />
         <Card>
           <SectionTitle title={t('settings.privacy')} hint={t('settings.privacy_hint')} />
           <div className="space-y-3">

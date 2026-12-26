@@ -5,7 +5,7 @@ checked against the source document by the project's nutrition guide before any 
 """
 from typing import Dict, Optional, Tuple
 
-RULE_VERSION = "nutriai-2026.12"
+RULE_VERSION = "nutriai-2026.12.2"
 
 # ---------------------------------------------------------------------------------------------
 # WHO (2024) Guideline on haemoglobin cutoffs to define anaemia in individuals and populations.
@@ -41,27 +41,96 @@ FOLATE_DEFICIENT = 3.0            # ng/mL serum folate (WHO)
 FOLATE_LOW = 6.0                  # ng/mL 3.0-5.9 possible deficiency
 
 # ---------------------------------------------------------------------------------------------
-# ICMR-NIN 2020 Recommended Dietary Allowances (females). Daily values.
-# Adult woman row verified against "A Brief Note on Nutrient Requirements for Indians, ICMR-NIN 2020"
-# (Table 4). Other rows are draft values pending verification against the full RDA 2020 report.
+# ICMR-NIN 2020 daily values, from "Summary of RDA for Indians", "Summary of EAR for Indians" and
+# "Tolerable Upper Limit (TUL) for nutrients" in the ICMR-NIN 2020 short report. Energy and protein
+# are cross-checked against NIN's "Brief Note" (Tables 1b, 2a). Energy is for moderate activity.
+# Units: energy kcal, protein g, calcium/magnesium/iron/zinc/vit_c mg, folate/b12 ug, vit_d IU.
 # ---------------------------------------------------------------------------------------------
-RDA: Dict[str, Dict[str, float]] = {
-    "girl_10_12": {"iron": 28.0, "folate": 225.0, "b12": 2.2, "vit_c": 66.0, "calcium": 850.0, "protein": 32.8, "energy": 2060.0},
-    "girl_13_15": {"iron": 30.0, "folate": 245.0, "b12": 2.2, "vit_c": 79.0, "calcium": 1000.0, "protein": 43.2, "energy": 2400.0},
-    "girl_16_18": {"iron": 32.0, "folate": 270.0, "b12": 2.2, "vit_c": 92.0, "calcium": 1050.0, "protein": 46.2, "energy": 2500.0},
-    "woman_19_35": {"iron": 29.0, "folate": 220.0, "b12": 2.2, "vit_c": 65.0, "calcium": 1000.0, "protein": 45.7, "energy": 2130.0},
-    "woman_36_49": {"iron": 29.0, "folate": 220.0, "b12": 2.2, "vit_c": 65.0, "calcium": 1000.0, "protein": 45.7, "energy": 2130.0},
-    "pregnant": {"iron": 27.0, "folate": 570.0, "b12": 2.45, "vit_c": 80.0, "calcium": 1000.0, "protein": 55.2, "energy": 2480.0},
-    "lactating": {"iron": 23.0, "folate": 330.0, "b12": 3.2, "vit_c": 115.0, "calcium": 1200.0, "protein": 62.6, "energy": 2730.0},
+_RDA_COLS = ("energy", "protein", "calcium", "magnesium", "iron", "zinc", "folate", "b12", "vit_c", "vit_d")
+_RDA_ROWS = {
+    "child_1_3":   (1110, 12.5, 500, 90, 8, 3.3, 120, 1.2, 30, 600),
+    "child_4_6":   (1360, 15.9, 550, 125, 11, 4.5, 135, 2.2, 35, 600),
+    "child_7_9":   (1700, 23.3, 650, 175, 15, 5.9, 170, 2.2, 45, 600),
+    "boy_10_12":   (2220, 31.8, 850, 240, 16, 8.5, 220, 2.2, 55, 600),
+    "girl_10_12":  (2060, 32.8, 850, 250, 28, 8.5, 225, 2.2, 50, 600),
+    "boy_13_15":   (2860, 44.9, 1000, 345, 22, 14.3, 285, 2.2, 70, 600),
+    "girl_13_15":  (2400, 43.2, 1000, 340, 30, 12.8, 245, 2.2, 65, 600),
+    "boy_16_18":   (3320, 55.4, 1050, 440, 26, 17.6, 340, 2.2, 85, 600),
+    "girl_16_18":  (2500, 46.2, 1050, 380, 32, 14.2, 270, 2.2, 70, 600),
+    "man":         (2710, 54.0, 1000, 440, 19, 17.0, 300, 2.2, 80, 600),
+    "woman":       (2130, 45.7, 1000, 370, 29, 13.2, 220, 2.2, 65, 600),
+    "pregnant":    (2480, 55.2, 1000, 440, 27, 14.5, 570, 2.45, 80, 600),   # protein: 2nd trimester
+    "lactating":   (2730, 62.6, 1200, 400, 23, 14.1, 330, 3.2, 115, 600),   # 0-6 months
 }
-RDA_VERIFIED = {"woman_19_35", "woman_36_49"}
+RDA: Dict[str, Dict[str, float]] = {k: dict(zip(_RDA_COLS, map(float, v))) for k, v in _RDA_ROWS.items()}
+RDA["woman_19_35"] = dict(RDA["woman"])
+RDA["woman_36_49"] = dict(RDA["woman"])
+PREGNANCY_PROTEIN_EXTRA = {"pregnant_trimester_1": 0.0, "pregnant_trimester_2": 9.5, "pregnant_trimester_3": 22.0}
+
+# Estimated Average Requirement for vitamin D is 400 IU/day in every group from 1 year (ICMR-NIN 2020).
+EAR_VIT_D_IU = 400.0
+IU_PER_UG_VIT_D = 40.0
+
+_TUL_COLS = ("calcium", "iron", "zinc", "vit_c", "vit_d")
+_TUL_ROWS = {
+    "child_1_3": (1500, 40, 7, 350, 2500), "child_4_6": (2500, 40, 12, 550, 3000), "child_7_9": (2500, 40, 12, 800, 3000),
+    "boy_10_12": (3000, 40, 23, 1050, 4000), "girl_10_12": (3000, 40, 23, 1300, 4000),
+    "boy_13_15": (3000, 45, 34, 1550, 4000), "girl_13_15": (3000, 45, 34, 1800, 4000),
+    "boy_16_18": (3000, 45, 34, 1950, 4000), "girl_16_18": (3000, 45, 34, 2000, 4000),
+    "man": (2500, 45, 40, 2000, 4000), "woman": (2500, 45, 40, 2000, 4000),
+    "pregnant": (2500, 45, 40, 2000, 4000), "lactating": (2500, 45, 40, 2000, 4000),
+}
+TUL: Dict[str, Dict[str, float]] = {k: dict(zip(_TUL_COLS, map(float, v))) for k, v in _TUL_ROWS.items()}
+
+RDA_VERIFIED = set(RDA)
 RDA_SOURCE = "ICMR-NIN 2020, Recommended Dietary Allowances and Estimated Average Requirements"
+
+# Serum 25(OH)D, ng/mL. The Indian Academy of Pediatrics (2021) and the US National Academies (2011) agree on 12 and 20.
+VITD_DEFICIENT = 12.0
+VITD_SUFFICIENT = 20.0
+VITD_HIGH = 50.0        # above this, potential adverse effects (NASEM 2011): do not add more vitamin D
+VITD_TOXIC = 100.0      # above this, vitamin D excess (IAP 2021)
+VITD_SOURCE = "Indian Academy of Pediatrics 2021; National Academies (IOM) 2011"
+CALCIUM_HIGH = 10.5     # mg/dL total serum calcium
+
+
+def rda_for(life_stage: str, pregnancy_status: str = "") -> Dict[str, float]:
+    """RDA row, with pregnancy protein adjusted to the trimester when it is known."""
+    row = dict(RDA[life_stage])
+    if life_stage == "pregnant" and pregnancy_status in PREGNANCY_PROTEIN_EXTRA:
+        row["protein"] = round(RDA["woman"]["protein"] + PREGNANCY_PROTEIN_EXTRA[pregnancy_status], 1)
+    return row
+
+
+def group_for(age: int, sex: str, status: str = "not_pregnant") -> Optional[str]:
+    """ICMR-NIN group for anyone aged 1 year or more. ICMR-NIN 2020 has no separate row for older adults."""
+    if age < 1 or age > 120:
+        return None
+    if sex == "female" and 10 <= age <= 55:
+        if (status or "").startswith("pregnant"):
+            return "pregnant"
+        if status == "lactating":
+            return "lactating"
+    if age <= 3:
+        return "child_1_3"
+    if age <= 6:
+        return "child_4_6"
+    if age <= 9:
+        return "child_7_9"
+    if age <= 18:
+        band = "10_12" if age <= 12 else "13_15" if age <= 15 else "16_18"
+        return f"{'girl' if sex == 'female' else 'boy'}_{band}"
+    return "woman" if sex == "female" else "man"
+
 
 # Share of the daily RDA one serving should supply. A food product complements the daily diet;
 # it is not a supplement or treatment.
+IRON_GOAL_SHARES = (0.15, 0.13, 0.12, 0.11, 0.10, 0.09)
 SERVING_SHARE = {
-    "iron_min": 0.15, "iron_max": 0.30,
-    "iron_min_dampened": 0.05, "iron_max_dampened": 0.10,  # possible non-iron anaemia: do not push iron
+    # 8 % is the highest floor every format, age group and allergy profile can reach with IFCT 2017 iron
+    # values. The pipeline then raises it as far as each case allows (IRON_GOAL_SHARES).
+    "iron_min": 0.08, "iron_max": 0.30,
+    "iron_min_dampened": 0.02, "iron_max_dampened": 0.07,  # possible non-iron anaemia: do not push iron
     "folate_min": 0.15, "folate_min_low": 0.25,
     "b12_min": 0.10, "b12_min_low": 0.20,
     "calcium_min": 0.08,

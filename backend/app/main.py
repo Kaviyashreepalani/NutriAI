@@ -1,10 +1,11 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import app.db.models  # noqa: F401  (register models)
@@ -16,6 +17,10 @@ from app.services.llm import client as llm_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("nutriai")
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+       "font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; "
+       "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 
 
 @asynccontextmanager
@@ -32,7 +37,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="NutriAI API",
     description="Personalised, ICMR-aligned food formulation for anaemia prevention. Deterministic code computes every number; the LLM only explains.",
-    version="2.0.0",
+    version="2.1.0",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url=None,
@@ -92,6 +97,22 @@ async def unhandled(_: Request, exc: Exception):
 app.include_router(api_router)
 
 
-@app.get("/")
-async def root():
-    return {"app": "NutriAI", "status": "online", "docs": "/docs", "api": "/api/v1"}
+WEB_DIST = Path(settings.WEB_DIST_DIR).resolve() if settings.WEB_DIST_DIR else None
+
+if WEB_DIST and (WEB_DIST / "index.html").is_file():
+    @app.get("/{path:path}", include_in_schema=False)
+    async def web_app(path: str):
+        """Serves the built web app; unknown page paths return index.html so deep links and refresh work."""
+        if path == "api" or path.startswith("api/"):
+            raise StarletteHTTPException(status_code=404, detail="Not found")
+        target = (WEB_DIST / path).resolve()
+        if path and target.is_relative_to(WEB_DIST) and target.is_file():
+            cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "public, max-age=3600"
+            return FileResponse(target, headers={"Cache-Control": cache})
+        if path.startswith("assets/"):  # a missing script must be a 404, not an HTML page
+            raise StarletteHTTPException(status_code=404, detail="Not found")
+        return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-cache", "Content-Security-Policy": CSP})
+else:
+    @app.get("/")
+    async def root():
+        return {"app": "NutriAI", "status": "online", "docs": "/docs", "api": "/api/v1"}

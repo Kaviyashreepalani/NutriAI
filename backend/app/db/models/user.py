@@ -13,6 +13,7 @@ class User(Base, UUIDMixin, TimestampMixin, SoftDeleteMixin):
     auth_provider = Column(String(32), default="supabase", nullable=False)
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=True)
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
     email_verified = Column(Boolean, default=False, nullable=False)
     role = Column(

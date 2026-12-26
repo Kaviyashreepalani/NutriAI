@@ -5,6 +5,8 @@ import { PublicLayout } from './components/layout/PublicLayout';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { AppLayout } from './components/layout/AppLayout';
 import { PageLoader, Spinner } from './components/ui/Feedback';
+import { RouteEffects } from './components/layout/RouteEffects';
+import { VitaminDPage as VitaminDInfoPage } from './pages/public/VitaminDPage';
 import { Home } from './pages/public/Home';
 import { AboutPage, AnaemiaPage, ContactPage, HowItWorks, LegalPage, NotFound } from './pages/public/InfoPages';
 import { ForgotPasswordPage, LoginPage, RegisterPage } from './pages/auth/AuthPages';
@@ -17,6 +19,8 @@ const Dashboard = lazyNamed(() => import('./pages/app/Dashboard'), 'Dashboard');
 const ReportsPage = lazyNamed(() => import('./pages/app/Reports'), 'ReportsPage');
 const ReportReviewPage = lazyNamed(() => import('./pages/app/Reports'), 'ReportReviewPage');
 const PlanWizard = lazyNamed(() => import('./pages/app/PlanWizard'), 'PlanWizard');
+const VitaminDPage = lazyNamed(() => import('./pages/app/VitaminD'), 'VitaminDPage');
+const VitaminDResultPage = lazyNamed(() => import('./pages/app/VitaminD'), 'VitaminDResultPage');
 const ProductsPage = lazyNamed(() => import('./pages/app/Products'), 'ProductsPage');
 const ProductDetailPage = lazyNamed(() => import('./pages/app/Products'), 'ProductDetailPage');
 const ComparePage = lazyNamed(() => import('./pages/app/Products'), 'ComparePage');
@@ -32,6 +36,10 @@ const ProfilePage = lazyNamed(() => import('./pages/app/Account'), 'ProfilePage'
 const SettingsPage = lazyNamed(() => import('./pages/app/Account'), 'SettingsPage');
 const AdminPage = lazyNamed(() => import('./pages/app/Admin'), 'AdminPage');
 
+/** Where to go after signing in: the page that asked for it, including its query string, or the dashboard. */
+const returnPath = (state: { from?: Partial<Location> } | null): string =>
+  state?.from?.pathname ? `${state.from.pathname}${state.from.search ?? ''}${state.from.hash ?? ''}` : '/app';
+
 const RequireAuth: React.FC<{ children: React.ReactNode; staff?: boolean }> = ({ children, staff }) => {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -43,18 +51,22 @@ const RequireAuth: React.FC<{ children: React.ReactNode; staff?: boolean }> = ({
 
 const GuestOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
+  const { state } = useLocation();
   if (loading) return <div className="p-10"><Spinner /></div>;
-  return user ? <Navigate to="/app" replace /> : <>{children}</>;
+  return user ? <Navigate to={returnPath(state)} replace /> : <>{children}</>;
 };
 
 const S: React.FC<{ children: React.ReactNode }> = ({ children }) => <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 
 export const App: React.FC = () => (
+  <>
+  <RouteEffects />
   <Routes>
     <Route element={<PublicLayout />}>
       <Route path="/" element={<Home />} />
       <Route path="/how-it-works" element={<HowItWorks />} />
       <Route path="/anaemia" element={<AnaemiaPage />} />
+      <Route path="/vitamin-d" element={<VitaminDInfoPage />} />
       <Route path="/about" element={<AboutPage />} />
       <Route path="/contact" element={<ContactPage />} />
       <Route path="/disclaimer" element={<LegalPage kind="disclaimer" />} />
@@ -72,6 +84,8 @@ export const App: React.FC = () => (
       <Route path="reports" element={<S><ReportsPage /></S>} />
       <Route path="reports/:id" element={<S><ReportReviewPage /></S>} />
       <Route path="plan/new" element={<S><PlanWizard /></S>} />
+      <Route path="vitamin-d" element={<S><VitaminDPage /></S>} />
+      <Route path="vitamin-d/:id" element={<S><VitaminDResultPage /></S>} />
       <Route path="products" element={<S><ProductsPage /></S>} />
       <Route path="products/compare" element={<S><ComparePage /></S>} />
       <Route path="products/:id" element={<S><ProductDetailPage /></S>} />
@@ -86,7 +100,8 @@ export const App: React.FC = () => (
       <Route path="profile" element={<S><ProfilePage /></S>} />
       <Route path="settings" element={<S><SettingsPage /></S>} />
       <Route path="admin" element={<RequireAuth staff><S><AdminPage /></S></RequireAuth>} />
-      <Route path="*" element={<Navigate to="/app" replace />} />
+      <Route path="*" element={<NotFound />} />
     </Route>
   </Routes>
+  </>
 );

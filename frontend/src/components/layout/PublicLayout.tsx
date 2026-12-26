@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { NavLink, Outlet, Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Menu, X } from 'lucide-react';
 import { Logo } from '../domain/Logo';
@@ -11,10 +11,21 @@ import { cn } from '../../lib/format';
 export const PublicLayout: React.FC = () => {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 520);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  // The home page opens with its own sign-up button, so the header's appears once that one has scrolled away.
+  const showSignUp = pathname !== '/' || scrolled;
   const links = [
     { to: '/how-it-works', label: t('nav.how') },
     { to: '/anaemia', label: t('nav.anaemia') },
+    { to: '/vitamin-d', label: t('nav.vitamin_d') },
     { to: '/about', label: t('nav.about') },
     { to: '/contact', label: t('nav.contact') },
   ];
@@ -36,7 +47,7 @@ export const PublicLayout: React.FC = () => {
             ) : (
               <>
                 <ButtonLink to="/login" size="sm" variant="quiet" className="hidden sm:inline-flex">{t('auth.sign_in')}</ButtonLink>
-                <ButtonLink to="/register" size="sm">{t('auth.get_started')}</ButtonLink>
+                {showSignUp && <ButtonLink to="/register" size="sm">{t('auth.get_started')}</ButtonLink>}
               </>
             )}
             <button className="rounded-lg p-2 md:hidden" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={t('nav.menu')}>
@@ -64,6 +75,7 @@ export const PublicLayout: React.FC = () => {
             <ul className="mt-3 space-y-2 text-sm text-ink-soft">
               <li><Link to="/how-it-works" className="hover:text-ink">{t('nav.how')}</Link></li>
               <li><Link to="/anaemia" className="hover:text-ink">{t('nav.anaemia')}</Link></li>
+              <li><Link to="/vitamin-d" className="hover:text-ink">{t('nav.vitamin_d')}</Link></li>
               <li><Link to="/about" className="hover:text-ink">{t('nav.about')}</Link></li>
             </ul>
           </div>

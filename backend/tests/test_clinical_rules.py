@@ -75,7 +75,7 @@ def test_b12_and_macrocytosis():
 def test_targets_follow_icmr_adult_rda():
     t = evaluate(30, "not_pregnant", {})["nutrient_targets"]
     assert t["rda_daily"]["iron"] == 29.0 and t["rda_daily"]["folate"] == 220.0
-    assert t["iron_min_mg"] == pytest.approx(29 * 0.15, abs=0.01)
+    assert t["iron_min_mg"] == pytest.approx(29 * 0.08, abs=0.01)
     assert t["vit_c_min_mg"] >= 25.0
     assert t["rda_verified"] is True
 

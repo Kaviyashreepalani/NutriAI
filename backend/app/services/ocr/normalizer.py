@@ -165,15 +165,22 @@ PARAMETER_DEFINITIONS: Dict[str, Dict] = {
     },
     "VITD": {
         "canonical_unit": "ng/mL",
-        "allowed_units": {"ng/mL": 1.0, "nmol/L": 0.400},
+        "allowed_units": {"ng/mL": 1.0, "ug/L": 1.0, "nmol/L": 0.4006},
         "plausible_min": 2.0,
         "plausible_max": 200.0,
         "aliases": [
-            "vitamin d",
-            "25-hydroxy vitamin d",
-            "vit d3",
-            "25-oh vitamin d",
+            "vitamin d", "vit d", "vitamin d total", "total vitamin d", "vitamin d3", "vit d3", "serum vitamin d",
+            "25-oh vitamin d", "vitamin d 25-oh", "25-oh vitamin d total", "vitamin d 25-oh total", "vitamin d total 25-oh",
+            "25-hydroxy vitamin d", "vitamin d 25-hydroxy", "25-hydroxyvitamin d", "25-hydroxyvitamin d3",
+            "25-hydroxy vitamin d total", "vitamin d 25-hydroxy total", "25-oh d", "25-oh vitamin d3", "25-hydroxycholecalciferol",
         ],
+    },
+    "CALCIUM": {
+        "canonical_unit": "mg/dL",
+        "allowed_units": {"mg/dL": 1.0, "mg%": 1.0, "mmol/L": 4.008},
+        "plausible_min": 4.0,
+        "plausible_max": 20.0,
+        "aliases": ["calcium", "serum calcium", "s. calcium", "calcium total", "total calcium", "calcium serum"],
     },
 }
 
@@ -181,7 +188,13 @@ PARAMETER_DEFINITIONS: Dict[str, Dict] = {
 def _clean_test_name(name: str) -> str:
     n = name.strip().lower()
     n = re.sub(r"[\*:#]", " ", n)
-    n = re.sub(r"\s+", " ", n).strip()
+    n = n.replace("₁₂", "12").replace("–", "-")
+    n = re.sub(r"\bb\s*-?\s*12\b", "b12", n)
+    n = re.sub(r"\b25\s*[- ]?\s*\(?oh\)?", "25-oh", n)              # 25 OH, 25(OH), 25-OH
+    n = re.sub(r"\b25\s*-?\s*hydroxy", "25-hydroxy", n)
+    n = n.replace("25-ohd", "25-oh d")
+    n = re.sub(r"[,;]", " ", n)
+    n = re.sub(r"\s+", " ", n).strip(" -.")
     return n
 
 
@@ -190,12 +203,15 @@ NON_TARGET_KEYWORDS = (
     "wbc", "white", "leukocyte", "leucocyte", "tlc", "platelet", "neutrophil", "lymphocyte", "monocyte",
     "eosinophil", "basophil", "esr", "pcv", "hematocrit", "haematocrit", "glucose", "sugar", "cholesterol",
     "triglyceride", "tsh", "t3", "t4", "creatinine", "urea", "bilirubin", "sgpt", "sgot", "alt", "ast",
-    "uric", "sodium", "potassium", "calcium", "albumin", "globulin", "mpv", "pdw", "reticulocyte",
+    "uric", "sodium", "potassium", "albumin", "ionized", "ionised", "urine", "urinary", "corrected", "globulin", "mpv", "pdw", "reticulocyte",
 )
 
 
 def match_parameter_alias(test_name: str, threshold: float = 85.0) -> Tuple[Optional[str], float]:
     """Matches a raw test name against standardized laboratory parameters (exact, then fuzzy)."""
+    # 1,25-dihydroxyvitamin D is a different test (active hormone) and must never be read as 25(OH)D status.
+    if re.search(r"1\s*[,.\-]\s*25|di\s*-?\s*hydroxy|calcitriol", test_name, re.IGNORECASE):
+        return None, 0.0
     clean = _clean_test_name(test_name)
     tokens = set(re.findall(r"[a-z0-9]+", clean))
     if tokens & set(NON_TARGET_KEYWORDS) or any(k in clean for k in ("white blood", "platelet", "packed cell")):

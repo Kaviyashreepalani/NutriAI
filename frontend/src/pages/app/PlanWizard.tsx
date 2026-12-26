@@ -17,7 +17,7 @@ import { ReasonList } from '../../components/domain/Reasons';
 import { StrategyBadge } from '../../components/domain/ProductCard';
 import { UploadBox, LAB_UNITS } from './Reports';
 
-const MANUAL = ['HB', 'FERRITIN', 'MCV', 'RBC', 'B12', 'FOLATE'];
+const MANUAL = ['HB', 'FERRITIN', 'MCV', 'RBC', 'B12', 'FOLATE', 'VITD'];
 const PREGNANCY = ['not_pregnant', 'pregnant_trimester_1', 'pregnant_trimester_2', 'pregnant_trimester_3', 'lactating'];
 const DIETS = ['vegetarian', 'vegan', 'eggetarian', 'jain', 'non_vegetarian'];
 const ALLERGENS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'sesame', 'soy'];

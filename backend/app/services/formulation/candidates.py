@@ -20,8 +20,8 @@ DIET_ALLOWED: Dict[str, Set[str]] = {
     "eggetarian": {"vegan", "vegetarian", "eggetarian"},
     "non_vegetarian": {"vegan", "vegetarian", "eggetarian", "non_vegetarian"},
 }
-# Jain diets exclude roots, tubers and bulbs.
-JAIN_EXCLUDED_KEYWORDS = ("ginger", "garlic", "onion", "potato", "carrot", "beet", "radish", "turmeric", "sonth")
+# Jain diets exclude roots, tubers, bulbs and fungi.
+JAIN_EXCLUDED_KEYWORDS = ("ginger", "garlic", "onion", "potato", "carrot", "beet", "radish", "turmeric", "sonth", "mushroom")
 
 
 def normalize_allergens(values: Iterable[str]) -> List[str]:

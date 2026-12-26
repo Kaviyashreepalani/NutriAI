@@ -8,7 +8,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.db.models as models
-from app.api.deps import client_ip, get_current_user, get_owned, log_audit_event
+from app.api.deps import client_ip, get_current_user, get_owned, has_consent, log_audit_event
 from app.api.serializers import lab_result, report_summary
 from app.core.errors import BadRequestException, ConflictException
 from app.db.session import get_db
@@ -98,7 +98,7 @@ async def upload_report(request: Request, file: UploadFile = File(...), current_
                         db: AsyncSession = Depends(get_db)):
     content = await file.read()
     mime, sha, size = validate_file_upload(content, file.filename or "report")
-    extraction = await extract_report(content, mime)
+    extraction = await extract_report(content, mime, allow_ai=await has_consent(db, current_user.id, "report_ocr"))
 
     report_id = uuid.uuid4()
     ext = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[mime]
@@ -110,7 +110,7 @@ async def upload_report(request: Request, file: UploadFile = File(...), current_
         original_filename=(file.filename or f"report.{ext}")[:255], mime_type=mime, size_bytes=size, sha256=sha,
         ocr_engine=extraction["engine"][:64], ocr_status="needs_review",
         report_date=_parse_date(extraction["report_date"]), lab_name=(extraction["lab_name"] or None) and extraction["lab_name"][:255],
-        raw_ocr={k: extraction[k] for k in ("warnings", "has_text_layer", "ai_used", "line_count")},
+        raw_ocr={k: extraction[k] for k in ("warnings", "has_text_layer", "ai_used", "line_count", "consistency_checks")},
     )
     db.add(report)
     params = await _param_ids(db)

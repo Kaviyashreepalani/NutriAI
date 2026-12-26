@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.db.session import SyncSessionLocal
 from app.seed.data.education import EDUCATION_MODULES_SEED
+from app.seed.data.ifct import UNITS as UNIT_BY_NUTRIENT
 from app.seed.data.ingredients import INGREDIENTS_SEED
 from app.seed.data.rules import PRODUCT_CATEGORIES_SEED
 from app.seed.data.statistics import STATISTICS_SEED
@@ -20,10 +21,6 @@ from app.services.assessment.reference import RULE_VERSION
 from app.services.formulation.pipeline import run_pipeline
 from app.services.formulation.repository import build_formulation_rows, load_ingredients_sync
 from app.services.ocr.normalizer import PARAMETER_DEFINITIONS
-
-UNIT_BY_NUTRIENT = {"iron": "mg", "vit_c": "mg", "calcium": "mg", "sodium": "mg", "protein": "g", "fat": "g", "sat_fat": "g",
-                    "added_sugar": "g", "fibre": "g", "energy": "kcal", "folate": "ug", "b12": "ug", "phytate_flag": "flag"}
-
 
 def _years_ago(years: int) -> date:
     t = date.today()
@@ -70,30 +67,35 @@ def seed_categories(db):
 
 
 def seed_ingredients(db):
+    """Creates or refreshes ingredients. Nutrients always follow the sourced tables; prices, limits and status
+    that staff have edited (version > 1) are left alone."""
     for data in INGREDIENTS_SEED:
         ing = db.execute(select(models.Ingredient).options(selectinload(models.Ingredient.nutrients))
                          .where(models.Ingredient.name == data["name"])).scalar_one_or_none()
         if ing is None:
-            ing = models.Ingredient(name=data["name"], local_names=data["local_names"], category=data["category"],
-                                    diet_class=data["diet_class"], allergens=data["allergens"], cost_per_kg_inr=data["cost_per_kg_inr"],
-                                    cost_as_of=date.today(), availability=data.get("availability", "high"),
-                                    processing_notes=data.get("processing_notes", ""), min_inclusion_pct=data.get("min_inclusion_pct", 0.0),
-                                    max_inclusion_pct=data.get("max_inclusion_pct", 100.0), data_status="draft", version=1)
+            ing = models.Ingredient(name=data["name"], category=data["category"], diet_class=data["diet_class"],
+                                    cost_per_kg_inr=data["cost_per_kg_inr"], cost_as_of=date.today(), version=1)
             db.add(ing)
-            db.flush()
-            have = set()
-        else:
-            have = {n.nutrient_code for n in ing.nutrients}
-            if ing.version == 1:  # not curated by an admin yet -> keep in sync with seed data
-                ing.max_inclusion_pct = data.get("max_inclusion_pct", ing.max_inclusion_pct)
-                ing.allergens = data["allergens"]
+        if (ing.version or 1) == 1:
+            ing.local_names, ing.allergens = data["local_names"], data["allergens"]
+            ing.availability = data.get("availability", "high")
+            ing.processing_notes = data.get("processing_notes", "")
+            ing.min_inclusion_pct, ing.max_inclusion_pct = data.get("min_inclusion_pct", 0.0), data.get("max_inclusion_pct", 100.0)
+            ing.data_status = data["data_status"]
+        ing.food_code, ing.scientific_name, ing.food_group = data["food_code"], data["scientific_name"], data["food_group"]
+        ing.source_db = "IFCT_2017" if data["source"] == "IFCT_2017" else data["source"]
+        db.flush()
+        rows = {(n.nutrient_code, n.source): n for n in ing.nutrients}
         for code, amount in data["nutrients"].items():
-            if code in have:
-                continue
-            value = (1.0 if amount else 0.0) if isinstance(amount, bool) else float(amount)
-            db.add(models.IngredientNutrient(ingredient_id=ing.id, nutrient_code=code, amount_per_100g=value,
-                                             unit=UNIT_BY_NUTRIENT.get(code, "unit"), source="PLACEHOLDER_DEMO",
-                                             source_ref="Draft profile pending IFCT 2017 verification"))
+            placeholder = rows.get((code, "PLACEHOLDER_DEMO"))
+            row = rows.get((code, data["source"])) or placeholder
+            if row is None:
+                row = models.IngredientNutrient(ingredient_id=ing.id, nutrient_code=code)
+                db.add(row)
+            elif placeholder is not None and row is not placeholder:
+                db.delete(placeholder)
+            row.amount_per_100g, row.unit = float(amount), UNIT_BY_NUTRIENT[code]
+            row.source, row.source_ref = data["source"], data["source_ref"]
     db.commit()
 
 
@@ -128,9 +130,9 @@ def seed_catalog(db):
     ingredients = load_ingredients_sync(db)
     generic = evaluate(25, "not_pregnant", {})["nutrient_targets"]
     for cat in db.execute(select(models.ProductCategory)).scalars().all():
-        exists = db.execute(select(models.ProductFormulation.id).where(models.ProductFormulation.is_catalog.is_(True),
-                            models.ProductFormulation.category_id == cat.id).limit(1)).first()
-        if exists:
+        current = db.execute(select(models.ProductFormulation).where(models.ProductFormulation.is_catalog.is_(True),
+                             models.ProductFormulation.category_id == cat.id)).scalars().all()
+        if any((f.constraints_snapshot or {}).get("rule_version") == RULE_VERSION for f in current):
             continue
         result = run_pipeline(ingredients, {"format_template": cat.format_template}, generic, "vegetarian", [], 30.0)
         if not result["options"]:
@@ -140,6 +142,9 @@ def seed_catalog(db):
 
         best = result["options"][0]
         f, rows = build_formulation_rows(best, cat, generic, product_name(cat.slug, best), None, True, "vegetarian", [], "CAT")
+        f.constraints_snapshot = {**f.constraints_snapshot, "rule_version": RULE_VERSION}
+        for old in current:  # computed from superseded data: keep the row for past orders, drop it from the shop
+            old.is_catalog = False
         db.add(f)
         db.add_all(rows)
     db.commit()

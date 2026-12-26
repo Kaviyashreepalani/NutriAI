@@ -3,7 +3,7 @@ import time
 import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
-from typing import Any, Deque, Dict
+from typing import Any, Deque, Dict, Tuple
 
 import bcrypt
 import jwt
@@ -35,16 +35,17 @@ def create_access_token(user_id: uuid.UUID, role: str) -> str:
         "sub": str(user_id),
         "role": role,
         "iss": _ISSUER,
-        "iat": now,
+        "iat": now.timestamp(),  # sub-second, so a password change ends older sessions exactly
         "exp": now + timedelta(hours=settings.ACCESS_TOKEN_TTL_HOURS),
     }
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=_ALGORITHM)
 
 
-def decode_access_token(token: str) -> uuid.UUID:
+def decode_access_token(token: str) -> Tuple[uuid.UUID, float]:
+    """Returns (user id, issued-at timestamp)."""
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[_ALGORITHM], issuer=_ISSUER)
-        return uuid.UUID(str(payload["sub"]))
+        return uuid.UUID(str(payload["sub"])), float(payload["iat"])
     except jwt.ExpiredSignatureError:
         raise UnauthorizedException("Your session has expired. Please sign in again.")
     except (jwt.PyJWTError, KeyError, ValueError):

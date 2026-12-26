@@ -2,15 +2,18 @@ import React from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Circle, Sparkles, FileHeart, Flame } from 'lucide-react';
+import { Check, ChevronRight, Circle, Sparkles, Flame, Sun } from 'lucide-react';
 import { api } from '../../lib/api';
 import { fmt, tx } from '../../lib/format';
-import type { Assessment, FormulationCard, ProgressData, SessionUser } from '../../lib/types';
+import type { Assessment, FormulationCard, ProgressData, Recommendation, SessionUser } from '../../lib/types';
 import { Card, SectionTitle } from '../../components/ui/Card';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { Alert, Meter, PageLoader } from '../../components/ui/Feedback';
 import { SafetyBanner, SeverityBadge } from '../../components/domain/Safety';
+import { CompositionBar } from '../../components/domain/CompositionBar';
+import { PairingMeter } from '../../components/domain/PairingMeter';
 import { StrategyBadge } from '../../components/domain/ProductCard';
+import { SAMPLE_RECIPE as S } from '../public/sample';
 import { useToast } from '../../components/ui/Toast';
 
 interface DashboardData {
@@ -21,6 +24,35 @@ interface DashboardData {
   counts: { reports: number; recommendations: number; orders: number };
   activity: { action: string; at: string; details: Record<string, any> }[];
 }
+
+/** The user's latest recipe as a chart. Before the first one, a clearly labelled example shows what to expect. */
+const RecipePanel: React.FC<{ id?: string }> = ({ id }) => {
+  const { t } = useTranslation();
+  const q = useQuery({ queryKey: ['recommendation', id], queryFn: async () => (await api.get<Recommendation>(`/recommendations/${id}`)).data, enabled: !!id });
+  if (id && !q.data) return <Card><PageLoader /></Card>;
+  const f = q.data?.formulation;
+  const bio = f?.bioavailability;
+  return (
+    <Card className="sm:p-7">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-sm text-ink-muted">{t(f ? 'dashboard.recipe_title' : 'dashboard.example_title')}</p>
+          <h2 className="mt-0.5 text-xl font-semibold sm:text-2xl">{f ? <Link to={`/app/products/${id}`} className="hover:underline">{tx(f.name)}</Link> : t('home.sample_name')}</h2>
+        </div>
+        <div className="shrink-0 text-right text-sm text-ink-muted">
+          <p className="tabular">{fmt.num(f?.serving_size_g ?? S.serving, 0)} g · {fmt.inr(f?.cost_per_serving_inr ?? S.cost, 1)}</p>
+          {f && <div className="mt-1.5"><StrategyBadge strategy={f.strategy} /></div>}
+        </div>
+      </div>
+      <div className="mt-6"><CompositionBar parts={f?.ingredients ?? S.parts} serving={f?.serving_size_g ?? S.serving} /></div>
+      <div className="mt-6 border-t border-line pt-6">
+        {f ? <PairingMeter iron={f.iron_mg} ironMin={f.targets?.iron_min_mg} ironMax={f.targets?.iron_max_mg} vitC={f.vit_c_mg} ratio={bio?.vit_c_iron_molar_ratio} absorbable={bio?.absorbable_iron_mg} absorptionPct={bio?.estimated_absorption_pct} />
+          : <PairingMeter iron={S.iron} ironMin={S.ironMin} ironMax={S.ironMax} vitC={S.vitC} ratio={S.ratio} absorbable={S.absorbable} absorptionPct={S.absorptionPct} />}
+      </div>
+      {!f && <p className="mt-4 text-xs text-ink-muted">{t('home.sample_caption')}</p>}
+    </Card>
+  );
+};
 
 export const Dashboard: React.FC = () => {
   const { t } = useTranslation();
@@ -60,7 +92,7 @@ export const Dashboard: React.FC = () => {
           <h1 className="text-2xl font-bold sm:text-[1.9rem]">{greet}, {firstName}</h1>
           <p className="mt-1 text-ink-soft">{t('dashboard.subtitle')}</p>
         </div>
-        <ButtonLink to="/app/plan/new" icon={<Sparkles className="h-4 w-4" />}>{t('dashboard.new_plan')}</ButtonLink>
+        {rec && <ButtonLink to="/app/plan/new" icon={<Sparkles className="h-4 w-4" />}>{t('dashboard.new_plan')}</ButtonLink>}
       </div>
 
       {data.user.requires_guardian_consent && !data.user.guardian_consent_granted && (
@@ -85,9 +117,11 @@ export const Dashboard: React.FC = () => {
         </Card>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid items-start gap-6 lg:grid-cols-[1.75fr_1fr]">
+        <RecipePanel id={rec?.id} />
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-1">
         <Card>
-          <SectionTitle title={t('dashboard.health_title')} action={<Link to="/app/reports" className="text-sm font-medium text-leaf-700 hover:underline">{t('common.view_all')}</Link>} />
+          <SectionTitle title={t('dashboard.health_title')} action={a && <Link to="/app/reports" className="text-sm font-medium text-leaf-700 hover:underline">{t('common.view_all')}</Link>} />
           {a ? (
             <div>
               <div className="flex items-baseline gap-2">
@@ -100,29 +134,6 @@ export const Dashboard: React.FC = () => {
           ) : (
             <div className="text-sm text-ink-soft">
               <p>{t('dashboard.no_assessment')}</p>
-              <ButtonLink to="/app/reports" variant="secondary" size="sm" className="mt-4" icon={<FileHeart className="h-4 w-4" />}>{t('reports.upload')}</ButtonLink>
-            </div>
-          )}
-        </Card>
-
-        <Card>
-          <SectionTitle title={t('dashboard.product_title')} action={rec && <Link to="/app/products" className="text-sm font-medium text-leaf-700 hover:underline">{t('common.view_all')}</Link>} />
-          {rec ? (
-            <Link to={`/app/products/${rec.id}`} className="block">
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="font-display text-lg font-semibold leading-snug">{tx(rec.formulation.name)}</h3>
-                <StrategyBadge strategy={rec.formulation.strategy} />
-              </div>
-              <p className="mt-1 text-xs text-ink-muted">{tx(rec.formulation.format.name)} · {fmt.num(rec.formulation.serving_size_g, 0)} g · {fmt.inr(rec.formulation.cost_per_serving_inr, 1)}</p>
-              <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                <div><p className="text-xs text-ink-muted">{t('pairing.iron')}</p><p className="font-semibold text-haem-600 tabular">{fmt.num(rec.formulation.iron_mg)} mg</p></div>
-                <div><p className="text-xs text-ink-muted">{t('pairing.vitc')}</p><p className="font-semibold text-amla-600 tabular">{fmt.num(rec.formulation.vit_c_mg, 0)} mg</p></div>
-              </div>
-            </Link>
-          ) : (
-            <div className="text-sm text-ink-soft">
-              <p>{t('dashboard.no_product')}</p>
-              <ButtonLink to="/app/plan/new" variant="secondary" size="sm" className="mt-4">{t('dashboard.new_plan')}</ButtonLink>
             </div>
           )}
         </Card>
@@ -146,7 +157,17 @@ export const Dashboard: React.FC = () => {
             <p className="text-sm text-ink-soft">{t('dashboard.no_plan')}</p>
           )}
         </Card>
+        </div>
       </div>
+
+      <Link to="/app/vitamin-d" className="group flex items-center gap-4 rounded-2xl border border-millet-100 bg-millet-50 p-5 hover:border-millet-500 sm:p-6">
+        <Sun className="h-7 w-7 shrink-0 text-millet-500" aria-hidden />
+        <span className="flex-1">
+          <span className="block font-semibold">{t('nav.vitamin_d')}{a?.labs_used.VITD != null && <span className="ml-2 tabular text-millet-600">{fmt.num(a.labs_used.VITD)} ng/mL</span>}</span>
+          <span className="mt-0.5 block text-sm text-ink-soft">{t('vitd.home.body')}</span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-millet-600 transition-transform group-hover:translate-x-0.5" aria-hidden />
+      </Link>
 
       {data.activity.length > 0 && (
         <Card>

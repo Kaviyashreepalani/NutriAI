@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, tokenStore } from './api';
+import { api, apiError, TOKEN_KEY, tokenStore } from './api';
 import i18n from './i18n';
 import type { SessionUser } from './types';
 
@@ -29,8 +29,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { data } = await api.get<SessionUser>('/auth/me');
       setUser(data);
-    } catch {
-      tokenStore.clear();
+    } catch (e) {
+      // Only a rejected token ends the session; a server that is briefly unreachable must not sign anyone out.
+      if ([401, 403].includes(apiError(e).status)) tokenStore.clear();
       setUser(null);
     } finally {
       setLoading(false);
@@ -43,8 +44,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       qc.clear();
     };
+    // Signing in or out in one tab applies to the others.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== TOKEN_KEY && e.key !== null) return;
+      qc.clear();
+      refresh();
+    };
     window.addEventListener('nutriai:signed-out', onSignedOut);
-    return () => window.removeEventListener('nutriai:signed-out', onSignedOut);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('nutriai:signed-out', onSignedOut);
+      window.removeEventListener('storage', onStorage);
+    };
   }, [refresh, qc]);
 
   const accept = (token: string, u: SessionUser) => {

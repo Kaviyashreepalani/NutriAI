@@ -15,8 +15,8 @@ export default {
         danger: { 50: '#FEF2F2', 100: '#FDE0E0', 500: '#B91C1C', 700: '#7F1414' },
       },
       fontFamily: {
-        display: ['"Bricolage Grotesque"', '"Noto Sans"', 'system-ui', 'sans-serif'],
-        sans: ['"Noto Sans"', '"Noto Sans Tamil"', '"Noto Sans Devanagari"', '"Noto Sans Telugu"', '"Noto Sans Malayalam"', 'system-ui', 'sans-serif'],
+        display: ['"Bricolage Grotesque Variable"', '"Noto Sans Variable"', '"Noto Sans Tamil Variable"', '"Noto Sans Devanagari Variable"', '"Noto Sans Telugu Variable"', '"Noto Sans Malayalam Variable"', 'system-ui', 'sans-serif'],
+        sans: ['"Noto Sans Variable"', '"Noto Sans Tamil Variable"', '"Noto Sans Devanagari Variable"', '"Noto Sans Telugu Variable"', '"Noto Sans Malayalam Variable"', 'system-ui', 'sans-serif'],
       },
       fontSize: {
         '2xs': ['0.6875rem', { lineHeight: '1rem' }],

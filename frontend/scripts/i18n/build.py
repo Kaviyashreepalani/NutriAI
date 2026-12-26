@@ -36,6 +36,11 @@ def main():
     tables = {"en": EN}
     for lang in ("ta", "hi", "te", "ml"):
         tables[lang] = __import__(lang).T
+    import experience
+    import vitamin_d
+    for module in (vitamin_d, experience):
+        for lang in module.LANGS:
+            tables[lang].update(module.rows_for(lang))
 
     ok = True
     for lang, table in tables.items():

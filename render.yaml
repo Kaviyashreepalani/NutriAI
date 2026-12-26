@@ -1,0 +1,21 @@
+# Render blueprint: https://dashboard.render.com/blueprints  (free plan)
+services:
+  - type: web
+    name: nutriai
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: revamp/vitamin-d-pro
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      # Asked for once when the service is created; never stored in this repository.
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

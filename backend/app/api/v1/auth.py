@@ -16,6 +16,7 @@ from app.db.session import get_db
 from app.services.assessment.evaluator import age_on
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+_DUMMY_HASH = hash_password("not-a-real-password")
 
 DEMO_ACCOUNTS = [
     {"email": "ananya.demo@nutriai.app", "label": "demo.adolescent"},
@@ -32,6 +33,12 @@ class GuardianInfo(BaseModel):
     consent: bool
 
 
+def _strong_password(v: str) -> str:
+    if not any(c.isdigit() for c in v) or not any(c.isalpha() for c in v):
+        raise ValueError("Password must contain letters and numbers.")
+    return v
+
+
 class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=255)
     email: EmailStr
@@ -45,9 +52,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def strong_password(cls, v: str) -> str:
-        if not any(c.isdigit() for c in v) or not any(c.isalpha() for c in v):
-            raise ValueError("Password must contain letters and numbers.")
-        return v
+        return _strong_password(v)
 
     @field_validator("date_of_birth")
     @classmethod
@@ -60,6 +65,16 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def strong_password(cls, v: str) -> str:
+        return _strong_password(v)
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -127,7 +142,9 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
     auth_rate_limiter.check(f"login:{ip}")
     email = payload.email.lower().strip()
     user = (await db.execute(select(models.User).where(models.User.email == email))).scalar_one_or_none()
-    if not user or user.deleted_at is not None or not verify_password(payload.password, user.password_hash):
+    # Always do the slow hash check, so response time does not reveal which emails have accounts.
+    password_ok = verify_password(payload.password, user.password_hash if user and user.password_hash else _DUMMY_HASH)
+    if not user or user.deleted_at is not None or not password_ok:
         raise UnauthorizedException("Incorrect email or password.")
     if user.status != "active":
         raise UnauthorizedException("This account is inactive.")
@@ -141,6 +158,24 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
 @router.get("/me")
 async def me(current_user: models.User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return user_session(current_user, await _profile(db, current_user.id))
+
+
+@router.post("/change-password")
+async def change_password(payload: ChangePasswordRequest, request: Request, current_user: models.User = Depends(get_current_user),
+                          db: AsyncSession = Depends(get_db)):
+    """Changes the password, ends every other session, and returns a fresh token for this one."""
+    auth_rate_limiter.check(f"password:{current_user.id}")
+    if settings.ENABLE_DEMO_ACCOUNTS and current_user.email in {a["email"] for a in DEMO_ACCOUNTS}:
+        raise BadRequestException("DEMO_ACCOUNT", "The password of a shared demo account cannot be changed.")
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise BadRequestException("WRONG_PASSWORD", "Your current password is not correct.")
+    if payload.new_password == payload.current_password:
+        raise BadRequestException("SAME_PASSWORD", "Choose a password you are not using now.")
+    current_user.password_hash = hash_password(payload.new_password)
+    current_user.password_changed_at = datetime.now(timezone.utc)
+    await log_audit_event(db, current_user.id, "password_change", "users", str(current_user.id), ip_address=client_ip(request), commit=False)
+    await db.commit()
+    return {"token": create_access_token(current_user.id, current_user.role)}
 
 
 @router.get("/demo-accounts")

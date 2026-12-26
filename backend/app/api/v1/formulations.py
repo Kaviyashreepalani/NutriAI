@@ -74,6 +74,7 @@ async def generate(payload: GenerateRequest, current_user: models.User = Depends
         raise AppException(422, inf.get("code", "INFEASIBLE"), inf.get("message", "No safe recipe found."),
                            {k: v for k, v in inf.items() if k not in ("code", "message")})
 
+    targets = result["targets"]  # iron floor raised to what this format can hold
     created = []
     for idx, opt in enumerate(result["options"]):
         name = product_name(category.slug, opt)

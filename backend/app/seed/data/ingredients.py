@@ -1,8 +1,10 @@
-"""Seed data for 40 common Indian ingredients with draft demo nutrient profiles.
+"""Common Indian ingredients: names, diet class, allergens, price and inclusion limits.
 
-Honesty Policy:
-Every nutrient is tagged source='PLACEHOLDER_DEMO' and data_status='draft' until verified against IFCT 2017.
+The nutrient numbers written inline here are NOT used. `app.seed.data.ifct` replaces every profile with
+values read from ICMR-NIN's Indian Food Composition Tables 2017 (or a named fallback table when IFCT has
+no entry for the food) and records the source of each one. Prices are estimates.
 """
+from app.seed.data.ifct import apply_sourced_nutrients
 
 INGREDIENTS_SEED = [
     # 1. Millets & Cereals
@@ -509,34 +511,57 @@ INGREDIENTS_SEED = [
             "sodium": 21.0, "phytate_flag": False
         }
     },
+
+    # Added for the vitamin D products
+    {
+        "name": "Whole Milk Powder",
+        "local_names": {"hi": "फुल क्रीम दूध पाउडर", "ta": "முழு கொழுப்பு பால் பவுடர்", "te": "హోల్ మిల్క్ పౌడర్", "ml": "ഹോൾ മിൽക്ക് പൗഡർ"},
+        "category": "dairy", "diet_class": "vegetarian", "allergens": ["dairy"], "cost_per_kg_inr": 420.0,
+        "availability": "high", "processing_notes": "Spray dried.", "min_inclusion_pct": 1.0, "max_inclusion_pct": 40.0,
+        "nutrients": {},
+    },
+    {
+        "name": "Banana Powder",
+        "local_names": {"hi": "केला पाउडर", "ta": "வாழைப்பழ பவுடர்", "te": "అరటి పొడి", "ml": "ഏത്തപ്പഴ പൊടി"},
+        "category": "fruit_veggie", "diet_class": "vegan", "allergens": [], "cost_per_kg_inr": 320.0,
+        "availability": "high", "processing_notes": "Ripe banana, dried and milled.", "min_inclusion_pct": 1.0, "max_inclusion_pct": 30.0,
+        "nutrients": {},
+    },
+    {
+        "name": "Mango Powder (Ripe)",
+        "local_names": {"hi": "आम पाउडर", "ta": "மாம்பழ பவுடர்", "te": "మామిడి పొడి", "ml": "മാമ്പഴ പൊടി"},
+        "category": "fruit_veggie", "diet_class": "vegan", "allergens": [], "cost_per_kg_inr": 450.0,
+        "availability": "high", "processing_notes": "Ripe mango pulp, dried and milled.", "min_inclusion_pct": 1.0, "max_inclusion_pct": 40.0,
+        "nutrients": {},
+    },
+    {
+        "name": "Oyster Mushroom Powder",
+        "local_names": {"hi": "ऑयस्टर मशरूम पाउडर", "ta": "சிப்பிக் காளான் பவுடர்", "te": "ఆయిస్టర్ పుట్టగొడుగు పొడి", "ml": "ചിപ്പിക്കൂൺ പൊടി"},
+        "category": "fungi", "diet_class": "vegan", "allergens": [], "cost_per_kg_inr": 900.0,
+        "availability": "high", "processing_notes": "Dried and milled. Vitamin D2 varies with UV exposure: assay every batch.", "min_inclusion_pct": 1.0, "max_inclusion_pct": 4.0,
+        "nutrients": {},
+    },
+    {
+        "name": "Cow Ghee",
+        "local_names": {"hi": "गाय का घी", "ta": "பசு நெய்", "te": "ఆవు నెయ్యి", "ml": "പശു നെയ്യ്"},
+        "category": "fat", "diet_class": "vegetarian", "allergens": ["dairy"], "cost_per_kg_inr": 650.0,
+        "availability": "high", "processing_notes": "Carrier for fat-soluble vitamin D.", "min_inclusion_pct": 1.0, "max_inclusion_pct": 12.0,
+        "nutrients": {},
+    },
+    {
+        "name": "Groundnut Oil",
+        "local_names": {"hi": "मूंगफली तेल", "ta": "கடலை எண்ணெய்", "te": "వేరుశనగ నూనె", "ml": "കടലയെണ്ണ"},
+        "category": "fat", "diet_class": "vegan", "allergens": ["peanut"], "cost_per_kg_inr": 190.0,
+        "availability": "high", "processing_notes": "Carrier for fat-soluble vitamin D.", "min_inclusion_pct": 1.0, "max_inclusion_pct": 10.0,
+        "nutrients": {},
+    },
+    {
+        "name": "Sesame Oil (Gingelly)",
+        "local_names": {"hi": "तिल का तेल", "ta": "நல்லெண்ணெய்", "te": "నువ్వుల నూనె", "ml": "നല്ലെണ്ണ"},
+        "category": "fat", "diet_class": "vegan", "allergens": ["sesame"], "cost_per_kg_inr": 320.0,
+        "availability": "high", "processing_notes": "Carrier for fat-soluble vitamin D.", "min_inclusion_pct": 1.0, "max_inclusion_pct": 10.0,
+        "nutrients": {},
+    },
 ]
 
-
-
-# ---------------------------------------------------------------------------------------------
-# Enrichment (Dec 2026): saturated fat and vitamin B12 were missing from the draft profiles.
-# Saturated fat = total fat x typical saturated-fat fraction for the food type (IFCT 2017 / USDA SR
-# fatty-acid profiles). B12 is only present in dairy among these ingredients (USDA SR 01091, nonfat dry milk).
-# Tagged as estimates; replace with IFCT 2017 fatty-acid table values when verified.
-# ---------------------------------------------------------------------------------------------
-SAT_FAT_FRACTION_BY_KEYWORD = [
-    ("sesame", 0.14), ("flax", 0.09), ("pumpkin", 0.19), ("garden cress", 0.10), ("peanut", 0.14),
-    ("almond", 0.08), ("cocoa", 0.59), ("milk powder", 0.65), ("oats", 0.18), ("millet", 0.20),
-    ("sorghum", 0.15), ("gram", 0.15), ("moong", 0.30), ("soybean", 0.15), ("moringa", 0.20),
-    ("amaranth", 0.20), ("cardamom", 0.10), ("ginger", 0.25), ("cinnamon", 0.30),
-]
-B12_UG_PER_100G = {"Skimmed Milk Powder": 4.0}
-
-
-def _enrich(items):
-    for item in items:
-        n = item["nutrients"]
-        name = item["name"].lower()
-        if "sat_fat" not in n:
-            frac = next((f for k, f in SAT_FAT_FRACTION_BY_KEYWORD if k in name), 0.20)
-            n["sat_fat"] = round(float(n.get("fat", 0.0)) * frac, 2)
-        n.setdefault("b12", B12_UG_PER_100G.get(item["name"], 0.0))
-    return items
-
-
-INGREDIENTS_SEED = _enrich(INGREDIENTS_SEED)
+INGREDIENTS_SEED = apply_sourced_nutrients(INGREDIENTS_SEED)

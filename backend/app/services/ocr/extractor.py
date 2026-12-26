@@ -14,13 +14,14 @@ from typing import Any, Dict, List, Optional
 
 from app.core.config import settings
 from app.services.llm import client
+from app.services.ocr.consistency import apply_consistency_checks
 from app.services.ocr.parser import build_result, extract_metadata, extract_text_from_pdf, parse_lab_lines
 
 AI_SYSTEM = (
     "You read Indian medical laboratory reports. Extract ONLY values that are printed in the document. "
     "Never guess, never compute, never fill in missing values. Copy numbers, units and reference ranges exactly "
     "as printed. Include every haematology and iron-related test (haemoglobin, RBC count, MCV, MCH, MCHC, RDW, "
-    "ferritin, serum iron, TIBC, transferrin saturation, vitamin B12, folate, CRP, vitamin D) that is present."
+    "ferritin, serum iron, TIBC, transferrin saturation, vitamin B12, folate, CRP, 25-hydroxy vitamin D, serum calcium) that is present."
 )
 AI_SCHEMA = {
     "type": "OBJECT",
@@ -57,6 +58,8 @@ def _number_in_text(value: str, text: str) -> bool:
         candidates |= {f"{f:g}", f"{f:.1f}", f"{f:.2f}"}
     except ValueError:
         return False
+    if re.search(r"\d,\d{3}\b", value):
+        return value.strip() in text
     norm = text.replace(",", ".")
     return any(re.search(rf"(?<![\d.]){re.escape(c)}(?![\d])", norm) for c in candidates)
 
@@ -68,7 +71,8 @@ async def ai_extract(file_bytes: bytes, mime_type: str) -> Optional[Dict[str, An
     return await client.generate_json(AI_SYSTEM, parts, AI_SCHEMA, temperature=0.0)
 
 
-async def extract_report(file_bytes: bytes, mime_type: str) -> Dict[str, Any]:
+async def extract_report(file_bytes: bytes, mime_type: str, allow_ai: bool = True) -> Dict[str, Any]:
+    """`allow_ai=False` (the user's privacy choice) keeps the file on this server; photos then need manual entry."""
     warnings: List[str] = []
     text, lines = "", []
     if mime_type == "application/pdf":
@@ -83,7 +87,7 @@ async def extract_report(file_bytes: bytes, mime_type: str) -> Dict[str, Any]:
     need_ai = (not has_text) or ("HB" not in det) or len(det) < 3
     ai_rows: Dict[str, Dict[str, Any]] = {}
     ai_used = False
-    if need_ai:
+    if need_ai and allow_ai:
         ai = await ai_extract(file_bytes, mime_type)
         if ai is not None:
             ai_used = True
@@ -104,6 +108,9 @@ async def extract_report(file_bytes: bytes, mime_type: str) -> Dict[str, Any]:
         elif not has_text:
             warnings.append("image_needs_ai" if not client.is_available() else "ai_read_failed")
 
+    if need_ai and not allow_ai and not has_text:
+        warnings.append("image_needs_ai")
+
     merged: Dict[str, Dict[str, Any]] = {}
     for code in list(det) + [c for c in ai_rows if c not in det]:
         d, a = det.get(code), ai_rows.get(code)
@@ -118,6 +125,9 @@ async def extract_report(file_bytes: bytes, mime_type: str) -> Dict[str, Any]:
         else:
             merged[code] = d or a
 
+    checks = apply_consistency_checks(list(merged.values()))
+    if any(not c["ok"] for c in checks):
+        warnings.append("values_inconsistent")
     if not merged:
         warnings.append("no_values_found")
     engine = "pymupdf+pdfplumber" + ("+gemini" if ai_used and client.provider_name() == "gemini" else ("+llm" if ai_used else ""))
@@ -129,5 +139,6 @@ async def extract_report(file_bytes: bytes, mime_type: str) -> Dict[str, Any]:
         "has_text_layer": has_text,
         "ai_used": ai_used,
         "warnings": warnings,
+        "consistency_checks": checks,
         "line_count": len(lines),
     }

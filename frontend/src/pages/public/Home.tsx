@@ -1,14 +1,18 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { ShieldCheck, Calculator, Ban, Stethoscope } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Droplet, ShieldCheck, Calculator, Ban, Stethoscope, Sun } from 'lucide-react';
 import { ButtonLink } from '../../components/ui/Button';
-import { CompositionBar } from '../../components/domain/CompositionBar';
-import { PairingMeter } from '../../components/domain/PairingMeter';
+import { Thali } from '../../components/domain/Thali';
 import { api } from '../../lib/api';
 import { fmt, tx } from '../../lib/format';
 import type { FormatOption } from '../../lib/types';
-import { SAMPLE_RECIPE as S } from './sample';
+
+/** Survey groups arrive as English text; these are shown in the user's language. */
+const STAT_LABEL: Record<string, string> = {
+  'Adolescent Girls (15–19)': 'home.stat.girls', 'Women (15–49)': 'home.stat.women', 'Pregnant Women (15–49)': 'home.stat.pregnant',
+};
 
 interface Stat { id: string; value: number; population_group: string; survey_name: string; survey_year: string; metric_name: string }
 
@@ -31,34 +35,18 @@ export const Home: React.FC = () => {
 
   return (
     <>
-      <section className="border-b border-line bg-white">
-        <div className="page grid items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_1.1fr] lg:py-20">
+      <section className="overflow-hidden bg-leaf-900 text-white">
+        <div className="page grid items-center gap-12 px-4 py-14 sm:px-6 md:grid-cols-[1.1fr_0.9fr] lg:py-20">
           <div>
-            <h1 className="text-4xl font-bold leading-[1.08] sm:text-5xl">{t('home.title')}</h1>
-            <p className="mt-5 max-w-xl text-lg text-ink-soft">{t('home.subtitle')}</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <ButtonLink to="/register" size="lg">{t('home.cta_primary')}</ButtonLink>
-              <ButtonLink to="/how-it-works" size="lg" variant="secondary">{t('home.cta_secondary')}</ButtonLink>
+            <h1 className="text-[2.25rem] font-bold leading-[1.08] !text-white sm:text-5xl lg:text-6xl">{t('home.title')}</h1>
+            <p className="mt-6 max-w-xl text-lg leading-8 text-leaf-100">{t('home.subtitle')}</p>
+            <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
+              <ButtonLink to="/register" size="lg" className="!bg-white !text-leaf-900 hover:!bg-leaf-100">{t('home.cta_primary')}</ButtonLink>
+              <Link to="/how-it-works" className="font-semibold text-white underline decoration-leaf-200/50 underline-offset-8 hover:decoration-white">{t('home.cta_secondary')}</Link>
             </div>
-            <p className="mt-6 flex items-center gap-2 text-sm text-ink-muted"><ShieldCheck className="h-4 w-4" aria-hidden />{t('home.trust_line')}</p>
+            <p className="mt-9 flex items-start gap-2 text-sm text-leaf-200"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{t('home.trust_line')}</p>
           </div>
-
-          <div className="rounded-2xl border border-line bg-paper p-5 shadow-lift sm:p-7">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm text-ink-muted">{t('home.sample_label')}</p>
-                <h2 className="mt-0.5 text-xl font-semibold">{t('home.sample_name')}</h2>
-              </div>
-              <p className="text-right text-sm text-ink-muted">{fmt.num(S.serving, 0)} g<br />{fmt.inr(S.cost, 1)}</p>
-            </div>
-            <div className="mt-5 rounded-xl bg-white p-4">
-              <CompositionBar parts={S.parts} serving={S.serving} />
-            </div>
-            <div className="mt-4 rounded-xl bg-white p-4">
-              <PairingMeter iron={S.iron} ironMin={S.ironMin} ironMax={S.ironMax} vitC={S.vitC} ratio={S.ratio} absorbable={S.absorbable} absorptionPct={S.absorptionPct} />
-            </div>
-            <p className="mt-3 text-xs text-ink-muted">{t('home.sample_caption')}</p>
-          </div>
+          <Thali className="mx-auto w-full max-w-[20rem] md:-mr-10 md:max-w-none lg:-mr-16" />
         </div>
       </section>
 
@@ -73,6 +61,19 @@ export const Home: React.FC = () => {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="page px-4 pb-16 sm:px-6">
+        <div className="flex flex-col gap-6 rounded-2xl border border-millet-100 bg-millet-50 p-6 sm:p-8 md:flex-row md:items-center">
+          <Sun className="h-10 w-10 shrink-0 text-millet-500" aria-hidden />
+          <div className="flex-1">
+            <h2 className="text-xl font-bold sm:text-2xl">{t('vitd.home.title')}</h2>
+            <p className="mt-2 max-w-2xl text-ink-soft">{t('vitd.home.body')}</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <ButtonLink to="/vitamin-d" variant="secondary">{t('vitd.home.link')}</ButtonLink>
+          </div>
+        </div>
       </section>
 
       <section className="border-y border-line bg-white">
@@ -98,12 +99,13 @@ export const Home: React.FC = () => {
       {!!stats.data?.length && (
         <section className="page px-4 py-16 sm:px-6">
           <h2 className="max-w-2xl text-2xl font-bold sm:text-3xl">{t('home.stats_title')}</h2>
-          <dl className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {stats.data.slice(0, 4).map((s) => (
+          <dl className="mt-8 grid gap-6 sm:grid-cols-3">
+            {stats.data.slice(0, 3).map((s) => (
               <div key={s.id}>
-                <dt className="text-sm text-ink-soft">{s.population_group}</dt>
-                <dd className="mt-1 font-display text-4xl font-semibold text-haem-600 tabular">{fmt.num(s.value)}%</dd>
-                <dd className="mt-1 text-xs text-ink-muted">{s.survey_name.split(' (')[0]} · {s.survey_year}</dd>
+                <dt className="text-sm text-ink-soft">{STAT_LABEL[s.population_group] ? t(STAT_LABEL[s.population_group]) : s.population_group}</dt>
+                <dd className="mt-1 font-display text-5xl font-semibold text-haem-600 tabular">{fmt.num(s.value)}%</dd>
+                <dd className="mt-3 flex gap-1" aria-hidden>{Array.from({ length: 10 }, (_, i) => <Droplet key={i} className={i < Math.round(s.value / 10) ? 'h-5 w-5 fill-haem-500 text-haem-500' : 'h-5 w-5 text-line-strong'} />)}</dd>
+                <dd className="mt-3 text-xs text-ink-muted">{s.survey_name.split(' (')[0]} · {s.survey_year}</dd>
               </div>
             ))}
           </dl>
@@ -129,15 +131,6 @@ export const Home: React.FC = () => {
         </section>
       )}
 
-      <section className="bg-leaf-800">
-        <div className="page flex flex-col items-start gap-6 px-4 py-14 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 className="text-2xl font-bold text-white sm:text-3xl">{t('home.final_title')}</h2>
-            <p className="mt-2 text-leaf-100">{t('home.final_body')}</p>
-          </div>
-          <ButtonLink to="/register" size="lg" className="bg-white text-leaf-800 hover:bg-leaf-50">{t('home.cta_primary')}</ButtonLink>
-        </div>
-      </section>
     </>
   );
 };
